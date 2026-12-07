@@ -14,8 +14,8 @@
 enum TronNetwork { mainnet, nile }
 
 class TronConfig {
-  // *** START HERE: testnet first, mainnet only when you are ready. ***
-  static const TronNetwork currentNetwork = TronNetwork.nile;
+  // *** MAINNET LIVE (Vinay final, 2026-12-08) — real money. ***
+  static const TronNetwork currentNetwork = TronNetwork.mainnet;
 
   static bool get isTestnet => currentNetwork == TronNetwork.nile;
 
@@ -304,14 +304,14 @@ class EvmChainConfig {
   String txExplorerUrl(String txHash) => '$explorerBase/tx/$txHash';
 }
 
-/// Ethereum — default Sepolia TESTNET (chain 11155111).
+/// Ethereum — MAINNET live (chain 1).
 /// RPC: PublicNode free (https://ethereum-sepolia-rpc.publicnode.com,
 /// 2026-11-19 ko verify kiya — eth_chainId 0xaa36a7 deta hai).
 /// Apna Infura/Alchemy RPC use karna ho to [rpcUrlOverride] me dalo:
 ///   Sepolia Infura: https://sepolia.infura.io/v3/<API_KEY>
 ///   Sepolia Alchemy: https://eth-sepolia.g.alchemy.com/v2/<API_KEY>
 class EthereumConfig {
-  static const bool isTestnet = true;
+  static const bool isTestnet = false;
 
   static EvmChainConfig get chain => EvmChainConfig(
         id: 'ethereum',
@@ -360,11 +360,11 @@ class EthereumConfig {
       '0x95aD61b0a150d79219dCF64E1E6Cc01f0B64C4cE';
 }
 
-/// BNB Smart Chain — default BSC TESTNET (chain 97, tBNB).
+/// BNB Smart Chain — MAINNET live (chain 56).
 /// RPC: PublicNode free (https://bsc-testnet-rpc.publicnode.com,
 /// 2026-11-19 ko verify kiya — chain 97, explorer testnet.bscscan.com).
 class BscConfig {
-  static const bool isTestnet = true;
+  static const bool isTestnet = false;
 
   static EvmChainConfig get chain => EvmChainConfig(
         id: 'bsc',
