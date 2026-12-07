@@ -302,7 +302,12 @@ void main() {
       await pumpMe(tester);
       await tester.scrollUntilVisible(
           find.text('Terms & Conditions'), 100);
-      await tester.ensureVisible(find.text('Terms & Conditions'));
+      // scrollUntilVisible stops as soon as ANY part shows — the tile's
+      // centre can still sit below the viewport, so drag the list up
+      // until the whole tile is on screen, then tap it (Privacy test
+      // wala pattern — Settings card ab lamba hai: 3 naye tiles).
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Terms & Conditions'));
       await tester.pumpAndSettle();
       expect(find.text('Terms & Conditions'), findsWidgets);
@@ -341,6 +346,11 @@ void main() {
     testWidgets('Delete wallet: Cancel keeps the wallet', (tester) async {
       var deleted = false;
       await pumpMe(tester, onDeleted: () => deleted = true);
+      // 'Delete wallet' tile Settings card ke neeche hai — pehle scroll
+      // karke poora dikhao, warna tap viewport ke bahar miss hota hai.
+      await tester.scrollUntilVisible(find.text('Delete wallet'), 100);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Delete wallet'));
       await tester.pumpAndSettle();
       expect(find.text('Delete wallet?'), findsOneWidget);
@@ -354,11 +364,68 @@ void main() {
         (tester) async {
       var deleted = false;
       await pumpMe(tester, onDeleted: () => deleted = true);
+      await tester.scrollUntilVisible(find.text('Delete wallet'), 100);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Delete wallet'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(deleted, isTrue);
+    });
+
+    testWidgets(
+        'Delete wallet: seed page shows 12 words, Delete calls onWalletDeleted',
+        (tester) async {
+      var deleted = false;
+      // Active wallet ki seed mock me rakho — tabhi delete PAGE khulta
+      // hai (bina seed ke purana dialog khulta hai).
+      _secureValues[WalletService.mnemonicKey] = 'abandon abandon abandon '
+          'abandon abandon abandon abandon abandon abandon abandon abandon '
+          'about';
+      await pumpMe(tester, onDeleted: () => deleted = true);
+      await tester.scrollUntilVisible(find.text('Delete wallet'), 100);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete wallet'));
+      await tester.pumpAndSettle();
+      // Delete page khula — 12 words + check line + Copy dikhte hain.
+      expect(find.text('Check your 12 seeds before deleting.'),
+          findsOneWidget);
+      expect(find.text('1. abandon'), findsOneWidget);
+      expect(find.text('12. about'), findsOneWidget);
+      expect(find.text('Copy'), findsOneWidget);
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      expect(find.text('Seed phrase copied'), findsOneWidget);
+      // Page ka Delete button waise hi (red "Delete") — tap par aakhri
+      // confirm, phir delete.
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete forever?'), findsOneWidget);
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      expect(deleted, isTrue);
+    });
+
+    testWidgets('Delete wallet: seed page back keeps the wallet',
+        (tester) async {
+      var deleted = false;
+      _secureValues[WalletService.mnemonicKey] = 'abandon abandon abandon '
+          'abandon abandon abandon abandon abandon abandon abandon abandon '
+          'about';
+      await pumpMe(tester, onDeleted: () => deleted = true);
+      await tester.scrollUntilVisible(find.text('Delete wallet'), 100);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete wallet'));
+      await tester.pumpAndSettle();
+      expect(find.text('Check your 12 seeds before deleting.'),
+          findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(deleted, isFalse);
+      expect(find.text('Delete wallet'), findsOneWidget);
     });
   });
 

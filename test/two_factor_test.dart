@@ -63,8 +63,11 @@ void main() {
     });
 
     test('RFC 6238 vectors (SHA-1, 6-digit)', () {
-      // 8-digit RFC vectors ke aakhri 6 digit (10^6, 10^8 ko divide
-      // karta hai, isliye barabar hain).
+      // RFC 6238 Appendix B ke 8-digit vectors ke aakhri 6 digit
+      // (10^6, 10^8 ko divide karta hai, isliye barabar hain):
+      // 59 -> 94287082, 1111111109 -> 07081804,
+      // 1111111111 -> 14050471, 1234567890 -> 89005924,
+      // 2000000000 -> 69279037, 20000000000 -> 65353130.
       expect(
         TwoFactorService.codeForSecret(
           _rfcSecret,
@@ -84,28 +87,28 @@ void main() {
           _rfcSecret,
           DateTime.fromMillisecondsSinceEpoch(1111111111 * 1000, isUtc: true),
         ),
-        '005924',
+        '050471',
       );
       expect(
         TwoFactorService.codeForSecret(
           _rfcSecret,
           DateTime.fromMillisecondsSinceEpoch(1234567890 * 1000, isUtc: true),
         ),
-        '279037',
+        '005924',
       );
       expect(
         TwoFactorService.codeForSecret(
           _rfcSecret,
           DateTime.fromMillisecondsSinceEpoch(2000000000 * 1000, isUtc: true),
         ),
-        '353130',
+        '279037',
       );
       expect(
         TwoFactorService.codeForSecret(
           _rfcSecret,
           DateTime.fromMillisecondsSinceEpoch(20000000000 * 1000, isUtc: true),
         ),
-        '340429',
+        '353130',
       );
     });
 
