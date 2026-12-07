@@ -1,4 +1,4 @@
-// DarkVibeX Wallet — starter app for Vinay.
+// VybeD Wallet — starter app for Vinay.
 // USDT (TRC20) on Tron. Default network: Nile testnet (see lib/config.dart).
 
 import 'dart:async';
@@ -28,7 +28,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'DarkVibeX Wallet',
+      title: 'VybeD Wallet',
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey,
       theme: ThemeData(
@@ -182,7 +182,7 @@ class WelcomeScreen extends StatelessWidget {
                   size: 72, color: Colors.teal),
               const SizedBox(height: 16),
               const Text(
-                'DarkVibeX Wallet',
+                'VybeD Wallet',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
               ),
