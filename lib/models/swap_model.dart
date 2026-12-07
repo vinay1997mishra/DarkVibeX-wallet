@@ -59,6 +59,15 @@ class SwapQuote {
   /// 1inch chain id (sirf liveEvm ke liye — Ethereum 1, BSC 56).
   final int? chainId;
 
+  /// Direct swap ka dex word (256-bit, 0x hex) — sirf liveEvm + direct
+  /// route ke liye. Quote ke time jo route chuna gaya, execute usi ko
+  /// use karta hai. Null = 1inch API wala swap (purana rasta).
+  final String? directDexHex;
+
+  /// Direct route ka naam ('Uniswap V2' / 'Uniswap V3' / 'PancakeSwap
+  /// V2' / 'PancakeSwap V3') — rate source ke saath dikhane ke liye.
+  final String? directRoute;
+
   /// Quote-only hone ki wajah (ETH/BTC ke liye), UI me dikhane ke liye.
   final String? quoteOnlyReason;
 
@@ -74,6 +83,8 @@ class SwapQuote {
     required this.minOut,
     required this.mode,
     this.chainId,
+    this.directDexHex,
+    this.directRoute,
     this.quoteOnlyReason,
   });
 
@@ -94,6 +105,8 @@ class SwapMath {
     required double slippagePercent,
     required SwapMode mode,
     int? chainId,
+    String? directDexHex,
+    String? directRoute,
     String? quoteOnlyReason,
   }) {
     final fee = amountIn * feePercent;
@@ -112,6 +125,8 @@ class SwapMath {
       minOut: minOut,
       mode: mode,
       chainId: chainId,
+      directDexHex: directDexHex,
+      directRoute: directRoute,
       quoteOnlyReason: quoteOnlyReason,
     );
   }

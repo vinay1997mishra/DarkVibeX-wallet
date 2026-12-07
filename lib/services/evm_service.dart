@@ -203,6 +203,21 @@ class EvmService {
     return result?.toString() ?? '';
   }
 
+  /// Generic read-only contract call (eth_call) — direct swap ke liye
+  /// (DirectSwapService: pool dhoondhna, quote lena, allowance dekhna).
+  /// Returns raw hex result (0x...). Revert ho to Exception.
+  /// [from] diya ho to us address se call hoti hai (warna bina from).
+  Future<String> callContract({
+    required String to,
+    required String data,
+    String? from,
+  }) async {
+    final tx = <String, dynamic>{'to': to, 'data': data};
+    if (from != null) tx['from'] = from;
+    final result = await _rpc('eth_call', [tx, 'latest']);
+    return result?.toString() ?? '';
+  }
+
   Future<BigInt> getGasPriceWei() async {
     final result = await _rpc('eth_gasPrice');
     return BigInt.parse(result.toString().substring(2), radix: 16);
