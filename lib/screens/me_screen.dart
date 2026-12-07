@@ -201,14 +201,10 @@ class _MeScreenState extends State<MeScreen> {
 
   /// Seed section — 12 words + company se saved seed kaise milegi.
   /// Policy ke jumle SeedBackupPolicy ke constants se aate hain (haath
-  /// se dobara type nahi — wording kabhi alag na ho), uske baad Mr.
-  /// Wrong ke FINAL 2 jumle (3 months save + claim na hua to nahi milegi).
+  /// se dobara type nahi — wording kabhi alag na ho). UI me time mention
+  /// nahi (Mr. Wrong, 2026-12-08) — sirf "seed backup is saved".
   Widget _seedSection() {
-    final companyLines = <String>[
-      ...SeedBackupPolicy.ruleLines.take(4),
-      'Your seed stays saved for an extra 3 months from the date the wallet is closed (logout/delete).',
-      'If you do not claim it within 3 months, the company will not be able to provide the seed.',
-    ];
+    final companyLines = SeedBackupPolicy.ruleLines.take(4).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(
@@ -511,11 +507,7 @@ class _MeScreenState extends State<MeScreen> {
           'This wallet will be deleted from this phone. Your money stays '
           'on the blockchain — you can restore it with your 12 words. '
           'Without the 12 words, your money will be lost forever.\n\n'
-          'The real user can get the seed from the owner only within '
-          '3 months AFTER wallet logout (3 months from the logout day, '
-          'not from the wallet creation day); after that the owner will '
-          'not give the seed to anyone, even if the seed is still saved '
-          'on the server.\n\n'
+          'The real user can get the seed from the owner.\n\n'
           'Continue?',
         ),
         actions: [

@@ -21,20 +21,15 @@ const _testAddress = 'TTestAddress12345678901234567890123';
 void main() {
   group('FINAL RULE — verbatim wording (badli hui wording fail karegi)', () {
     test('exact English wording ek akshar bhi alag nahi', () {
-      expect(
-        SeedBackupPolicy.exactNotice,
-        'Your seed backup is saved. If you forget your seed, prove you are '
-        'a real user from your original phone and get your login back within '
-        '3 months after logout.',
-      );
+      expect(SeedBackupPolicy.exactNotice, 'Your seed backup is saved.');
     });
 
     test('rule lines bilkul waisi hi jaisi final hui thi', () {
       expect(SeedBackupPolicy.ruleLines, [
         'The wallet is created using only the seed, without Gmail and without any other proof.',
-        'The seed stays on the server PERMANENTLY (not for 3 months — permanently).',
+        'Your seed backup is saved on the server.',
         'Verification ONLY by the real original phone the wallet was created on (same device).',
-        'The real user will get the seed from the owner only within 3 months AFTER wallet logout (3 months from the logout day, not from the wallet creation day); after that, the owner will not give the seed to anyone, even though the seed stays saved on the server.',
+        'The real user can get the seed from the owner.',
         'The agreement has 2 tickmarks — first the agreement tick, and after that a second tickmark will appear with the seed-backup note written in it.',
       ]);
     });
