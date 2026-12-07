@@ -169,6 +169,22 @@ class CoinGeckoService {
         .toList();
   }
 
+  /// Airdrop/new tokens ka dollar price (contract se) — pure parser.
+  /// Returns: lowercase contract address -> USD price (sirf mile hue —
+  /// price na mile to token map me nahi aata, kabhi fake \$0 nahi).
+  static Map<String, double> parseTokenPrices(String body) {
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    final out = <String, double>{};
+    for (final entry in json.entries) {
+      final data = entry.value;
+      if (data is Map) {
+        final usd = data['usd'];
+        if (usd is num) out[entry.key.toLowerCase()] = usd.toDouble();
+      }
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------------------
   // Network calls
   // ---------------------------------------------------------------------------
@@ -251,6 +267,32 @@ class CoinGeckoService {
   Future<CoinGeckoMarket?> fetchCoinMarket(String id) async {
     final markets = await fetchMarkets(page: 1, perPage: 1, ids: [id]);
     return markets.isEmpty ? null : markets.first;
+  }
+
+  /// Airdrop/new tokens ka dollar price — contract address se.
+  /// [platform]: 'tron' / 'ethereum' / 'binance-smart-chain'.
+  /// Price na mile to khaali map (caller sirf balance dikhata hai).
+  Future<Map<String, double>> fetchTokenPricesByContract({
+    required String platform,
+    required List<String> contractAddresses,
+  }) async {
+    final addresses =
+        contractAddresses.where((c) => c.isNotEmpty).toSet().toList();
+    if (addresses.isEmpty) return {};
+    final uri =
+        Uri.parse('$_base/simple/token_price/$platform').replace(
+      queryParameters: {
+        'contract_addresses': addresses.join(','),
+        'vs_currencies': 'usd',
+      },
+    );
+    final res = await _client.get(uri);
+    if (res.statusCode != 200) {
+      throw Exception(
+        'Token prices could not be loaded (CoinGecko HTTP ${res.statusCode}).',
+      );
+    }
+    return parseTokenPrices(res.body);
   }
 
   // ---------------------------------------------------------------------------
