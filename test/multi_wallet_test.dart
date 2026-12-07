@@ -106,10 +106,13 @@ void main() {
       );
       expect(entry.tronAddress.startsWith('T'), isTrue);
       expect(entry.tronAddress.length, 34);
-      // Hardhat account #0 — public test vector.
+      // 'abandon ... about' (BIP39 vector) ka EVM address, path
+      // m/44'/60'/0'/0/0 — wahi derivation jo app real wallets ke
+      // liye use karta hai (deriveEthereumFromMnemonic). Hardhat #0
+      // (0xf39F...) 'test test ... junk' phrase ka hai, iska nahi.
       expect(
         entry.evmAddress,
-        '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+        '0x9858EfFD232B4033E47d90003D41EC34EcaEda94',
       );
     });
 

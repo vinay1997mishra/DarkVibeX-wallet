@@ -51,11 +51,15 @@ String _abiUintArray(List<BigInt> values) {
 
 void main() {
   group('TronConfig.baseUrls', () {
-    test('Nile: primary + nileex fallback, is order me', () {
+    test('Nile: primary + nileex + trongrid fallback, is order me', () {
       expect(TronConfig.isTestnet, isTrue);
       expect(
         TronConfig.baseUrls,
-        ['https://nile.trongrid.io', 'https://api.nileex.io'],
+        [
+          'https://nile.trongrid.io',
+          'https://api.nileex.io',
+          'https://api.trongrid.io',
+        ],
       );
     });
   });
