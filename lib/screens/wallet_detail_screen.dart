@@ -93,10 +93,6 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
       ? EthereumConfig.chain
       : BscConfig.chain;
 
-  EvmService get _evmService => _chain == _DetailChain.ethereum
-      ? EvmService.ethereum()
-      : EvmService.bsc();
-
   List<TokenInfo> get _evmTokens {
     final ids = _chain == _DetailChain.ethereum
         ? const {'ETH', 'USDT-ERC20', 'SHIB'}
@@ -146,9 +142,11 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
         _loadEvmChain(isEth: false),
         _loadPrices(),
       ]);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      // Raw exception text (host, errno, uri) screen par kabhi mat
+      // dikhao — chhota friendly message hi dikhta hai.
+      setState(() => _error = 'Balance load nahi hua — dobara try karo.');
       return;
     }
     if (!mounted) return;
@@ -337,6 +335,23 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (_error != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.red.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     // ---- Total balance (saari chains) ----
                     Container(
                       padding: const EdgeInsets.all(20),

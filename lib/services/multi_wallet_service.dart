@@ -315,6 +315,12 @@ class MultiWalletService {
     return entry;
   }
 
+  /// Us wallet ki seed phrase (12 words) — delete page par dikhane ke
+  /// liye. Sirf is phone par stored seed milti hai, server se nahi.
+  Future<String?> getMnemonic(String id) async {
+    return _storage.read(key: mnemonicKeyFor(id));
+  }
+
   /// Wallet switch karo — uski keys legacy keys me mirror hoti hain,
   /// taaki WalletService / Send screens bina change ke usi wallet se
   /// sign karein. Active id bhi set hoti hai.
