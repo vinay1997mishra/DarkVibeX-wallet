@@ -7,11 +7,16 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 
 import 'screens/buy_screen.dart';
+import 'screens/app_lock_screen.dart';
 import 'screens/create_wallet_screen.dart';
 import 'screens/import_wallet_screen.dart';
 import 'screens/main_screen.dart';
 import 'screens/owner_login_screen.dart';
 import 'services/buy_link.dart';
+import 'services/inactivity_service.dart';
+import 'services/multi_wallet_service.dart';
+import 'services/seed_backup_service.dart';
+import 'services/two_factor_service.dart';
 import 'services/wallet_service.dart';
 import 'widgets/secret_owner_tap.dart';
 
@@ -51,11 +56,14 @@ class WalletGate extends StatefulWidget {
   State<WalletGate> createState() => _WalletGateState();
 }
 
-class _WalletGateState extends State<WalletGate> {
+class _WalletGateState extends State<WalletGate>
+    with WidgetsBindingObserver {
   final _walletService = WalletService();
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
   bool? _hasWallet;
+  bool _twoFactorLocked = false;
+  DateTime? _backgroundedAt;
 
   /// Buy link se aaye options — wallet banne se pehle link aaye to
   /// yahan save rehta hai, wallet ready hote hi Buy screen khulti hai.
@@ -64,14 +72,42 @@ class _WalletGateState extends State<WalletGate> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _checkWallet();
     _listenBuyLinks();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _linkSubscription?.cancel();
     super.dispose();
+  }
+
+  /// Background/resume: screen se hatne (background) ke baad 15 min tak
+  /// chalega — 15 min ke andar wapas aaye to 2FA nahi, uske baad 2FA.
+  /// Kill/swipe ke baad dobara khula to cold start gate lagta hai.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _backgroundedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      _maybeRelockAfterBackground();
+    }
+  }
+
+  Future<void> _maybeRelockAfterBackground() async {
+    final backgroundedAt = _backgroundedAt;
+    _backgroundedAt = null;
+    if (backgroundedAt == null) return;
+    if (_hasWallet != true || _twoFactorLocked) return;
+    if (DateTime.now().difference(backgroundedAt) <=
+        const Duration(minutes: 15)) {
+      return;
+    }
+    if (!await TwoFactorService().isEnabled()) return;
+    if (!mounted) return;
+    setState(() => _twoFactorLocked = true);
   }
 
   /// Shareable buy link suno: darkvibex-wallet://buy?country=IN&...
@@ -116,15 +152,57 @@ class _WalletGateState extends State<WalletGate> {
     );
   }
 
+  /// App lock khula — Home dikhao. Buy link pending ho to ab kholo.
+  void _unlockApp() {
+    setState(() => _twoFactorLocked = false);
+    final pending = _pendingBuyParams;
+    if (pending != null) {
+      _pendingBuyParams = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openBuy(pending));
+    }
+  }
+
+  /// 2-month inactivity check: app 2 months tak open nahi hua to auto
+  /// signout karo. Logout date record hoti hai (seed-backup 3-month
+  /// window), phir saare wallets phone se hat-te hain. Recovery wallet
+  /// aur owner PIN ko nahi chhedta.
+  Future<void> _inactivityCheck() async {
+    final hasWallet = await _walletService.hasWallet();
+    if (!hasWallet) {
+      await InactivityService().recordOpen();
+      return;
+    }
+    if (!await InactivityService().isInactive()) {
+      await InactivityService().recordOpen();
+      return;
+    }
+    await SeedBackupService().recordLogout();
+    await MultiWalletService().deleteAllWallets();
+    await _walletService.deleteWallet();
+  }
+
   Future<void> _checkWallet() async {
+    // 1) 2-month inactivity: app 2 months tak open nahi hua to auto
+    //    signout — saare wallets phone se hatao, login ab sirf seed se.
+    await _inactivityCheck();
+    // 2) Pehle multi-wallet migration: purana single wallet (agar hai)
+    // wallet list me aa jata hai — phir hasWallet check karo.
+    await MultiWalletService().ensureMigrated();
     final hasWallet = await _walletService.hasWallet();
     if (!mounted) return;
+    // 3) 2FA on ho to har app open par code maango (ek baar nahi) —
+    //    Cloudflare/Oracle jaisa. Kill/swipe ke baad dobara khula to
+    //    bhi yahi gate lagta hai (cold start).
+    final twoFactorLocked =
+        hasWallet && await TwoFactorService().isEnabled();
     setState(() {
       _hasWallet = hasWallet;
+      _twoFactorLocked = twoFactorLocked;
     });
-    // Wallet ready + buy link pending ho to Buy screen kholo.
+    // Wallet ready + buy link pending ho to Buy screen kholo — lock
+    // khula ho tabhi (locked ho to unlock ke baad khulega).
     final pending = _pendingBuyParams;
-    if (hasWallet && pending != null) {
+    if (hasWallet && pending != null && !twoFactorLocked) {
       _pendingBuyParams = null;
       WidgetsBinding.instance.addPostFrameCallback((_) => _openBuy(pending));
     }
@@ -139,6 +217,11 @@ class _WalletGateState extends State<WalletGate> {
       );
     }
     if (hasWallet) {
+      // 2FA on ho to har app open par pehle code maango — Home tabhi
+      // khulta hai jab code sahi ho (ya seed se 2FA band ho).
+      if (_twoFactorLocked) {
+        return AppLockScreen(onUnlocked: _unlockApp);
+      }
       // Wallet saved hai to seedha Home + Me tabs — user login sirf seed se
       // hota hai (create/import). Bina seed ke user login nahi hota.
       // Sirf OWNER bina seed ke login kar sakta hai: version text par

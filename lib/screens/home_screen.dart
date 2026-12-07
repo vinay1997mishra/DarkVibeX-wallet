@@ -32,7 +32,6 @@ import '../config.dart';
 import '../models/transaction_model.dart';
 import '../services/evm_service.dart';
 import '../services/evm_tx_status_service.dart';
-import '../services/monthly_fee_service.dart';
 import '../services/token_list.dart';
 import '../services/trongrid_service.dart';
 import '../services/tx_status_service.dart';
@@ -49,6 +48,7 @@ import 'owner_login_screen.dart';
 import 'receive_screen.dart';
 import 'send_screen.dart';
 import 'swap_screen.dart';
+import 'wallets_screen.dart';
 import '../widgets/secret_owner_tap.dart';
 
 enum AppChain { tron, ethereum, bsc }
@@ -145,6 +145,29 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  /// Raw load error ko chhota friendly message banao — host, errno ya
+  /// uri jaisa technical text user ko kabhi nahi dikhna chahiye.
+  /// Network/DNS fail ho to chain ke hisab se ek line; baaki errors par
+  /// bhi sirf generic line. Balance tab 0 rehta hai, red box me lambi
+  /// error line nahi aati.
+  String _friendlyLoadError(Object e) {
+    final text = e.toString();
+    final isNetworkError = text.contains('Failed host lookup') ||
+        text.contains('No address associated with hostname') ||
+        text.contains('SocketException') ||
+        text.contains('ClientException') ||
+        text.contains('Connection failed') ||
+        text.contains('Connection refused') ||
+        text.contains('Network is unreachable') ||
+        text.contains('TimeoutException');
+    if (isNetworkError) {
+      return _chain == AppChain.tron
+          ? 'Tron network nahi mil raha — connection check karo.'
+          : 'Network nahi mil raha — connection check karo.';
+    }
+    return 'Balance load nahi hua — dobara try karo.';
+  }
+
   Future<void> _loadAll() async {
     final address = await _walletService.getAddress();
     final evmAddress = await _walletService.getEthereumAddress();
@@ -161,7 +184,9 @@ class _HomeScreenState extends State<HomeScreen> {
       await _recheckPendingEvmTxs();
     } catch (e) {
       if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+        // Raw exception text (host, errno, uri) screen par kabhi mat
+        // dikhao — Tron DNS fail hone par bhi chhota friendly message.
+        setState(() => _error = _friendlyLoadError(e));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -513,6 +538,21 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// My Wallets (Binance jaisi list) kholo — tap par us wallet ka full
+  /// wallet khulta hai. Wapas aane par active wallet badla ho to Home
+  /// reload karo; aakhri wallet delete hua ho to Welcome screen par jao.
+  Future<void> _openWallets() async {
+    final result = await Navigator.of(context).push<dynamic>(
+      MaterialPageRoute(builder: (_) => const WalletsScreen()),
+    );
+    if (!mounted) return;
+    if (result == 'deleted-all') {
+      widget.onWalletDeleted();
+    } else if (result == true) {
+      await _loadAll();
+    }
+  }
+
   Future<void> _openSend() async {
     if (_chain == AppChain.tron) {
       final address = _address;
@@ -682,6 +722,11 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('VybeD Wallet'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.account_balance_wallet),
+            tooltip: 'My Wallets',
+            onPressed: _openWallets,
+          ),
+          IconButton(
             icon: const Icon(Icons.search),
             tooltip: 'Search all coins',
             onPressed: _openCoinList,
@@ -758,12 +803,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (isTron) _tronBalanceCard() else _evmBalanceCard(),
                   const SizedBox(height: 16),
 
-                  // ---- Monthly fee ($0.01 flat) — user ko pehle se saaf
-                  // dikhe: kitni, kab, kis coin me. App khud fee nahi
-                  // kaat-ta (bina server ke possible nahi) — sirf
-                  // calculate karke dikhata hai, koi fake deduction nahi.
-                  _monthlyFeeCard(),
-                  const SizedBox(height: 16),
 
                   if (_error != null) ...[
                     Container(
@@ -1022,58 +1061,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Monthly wallet fee card — $0.01 FLAT per month (Vinay final).
-  /// User ko pehle se saaf dikhe: kitni (0.01 USDT), kab (mahine ke
-  /// aakhri din), kis coin me (USDT), kahan jayegi (owner fee wallet).
-  /// Fee balance par depend nahi karti — flat hai.
-  /// Note: app khud balance se fee NAHI kaat-ta — bina server ke
-  /// on-chain deduction possible nahi hai. Isliye yahan sirf fee
-  /// calculate karke dikhayi jati hai; balance me se kuch kata nahi
-  /// dikhega, koi fake "fee paid" nahi banega.
-  Widget _monthlyFeeCard() {
-    final due = MonthlyFeeService.dueDateLabel();
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.amber.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.amber.withOpacity(0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.info_outline, size: 18, color: Colors.amber),
-              SizedBox(width: 6),
-              Text(
-                'Monthly fee — \$0.01 flat',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'A fee of 0.01 USDT will be charged every month — whatever your balance is, '
-            'the fee stays the same.',
-            style: TextStyle(fontSize: 13),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Next fee: $due (last day of the month) • The fee is in USDT and '
-            'goes to the owner wallet.',
-            style: const TextStyle(fontSize: 13),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Note: the app does not deduct the fee from your balance itself — '
-            'a server is needed for the deduction, which is not available yet.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _tronBalanceCard() {
     final address = _address;

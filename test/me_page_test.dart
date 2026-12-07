@@ -214,7 +214,7 @@ void main() {
       // Address is shortened: first 6 + ... + last 4.
       expect(find.text('TKgYEz...NCYi'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.text('Monthly fee'), findsOneWidget);
+      expect(find.text('My Wallets'), findsOneWidget);
       expect(find.text('Network'), findsOneWidget);
       expect(find.text('Delete wallet'), findsOneWidget);
       // Default avatar (no DP yet) — person icon, no FileImage.
@@ -228,6 +228,19 @@ void main() {
       expect(find.text('Terms & Conditions'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Privacy Policy'), 100);
       expect(find.text('Privacy Policy'), findsOneWidget);
+    });
+
+    testWidgets('shows save seed phrase tile in the middle',
+        (tester) async {
+      await pumpMe(tester);
+      expect(find.text('Save seed phrase'), findsOneWidget);
+    });
+
+    testWidgets('shows two-factor authentication tile, off by default',
+        (tester) async {
+      await pumpMe(tester);
+      expect(find.text('Two-factor authentication'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
     });
 
     testWidgets('edit name dialog saves and shows the new name',

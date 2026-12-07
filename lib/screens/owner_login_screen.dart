@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/owner_lock_service.dart';
+import '../services/two_factor_service.dart';
 import 'owner_accounts_screen.dart';
 
 class OwnerLoginScreen extends StatefulWidget {
@@ -27,10 +28,15 @@ class OwnerLoginScreen extends StatefulWidget {
 
 class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   final _lock = OwnerLockService();
+  final _twoFactor = TwoFactorService();
 
   final _pinController = TextEditingController();
   final _pinConfirmController = TextEditingController();
   final _unlockPinController = TextEditingController();
+  final _twoFactorController = TextEditingController();
+
+  /// True after PIN/biometric passed but 2FA code is still pending.
+  bool _twoFactorRequired = false;
 
   bool? _hasPin;
   bool _biometricAvailable = false;
@@ -49,6 +55,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     _pinController.dispose();
     _pinConfirmController.dispose();
     _unlockPinController.dispose();
+    _twoFactorController.dispose();
     super.dispose();
   }
 
@@ -100,7 +107,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      _openOwnerAccounts();
+      await _afterFirstFactor();
     } else {
       setState(() => _error = 'Wrong PIN. Try again.');
     }
@@ -115,9 +122,37 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      _openOwnerAccounts();
+      await _afterFirstFactor();
     } else {
       setState(() => _error = 'Biometric failed — log in with PIN.');
+    }
+  }
+
+  /// PIN/biometric passed — 2FA on ho to har baar 6-digit code maango
+  /// (Cloudflare/Oracle jaisa — ek baar nahi); off ho to seedha kholo.
+  Future<void> _afterFirstFactor() async {
+    final enabled = await _twoFactor.isEnabled();
+    if (!mounted) return;
+    if (enabled) {
+      setState(() => _twoFactorRequired = true);
+    } else {
+      _openOwnerAccounts();
+    }
+  }
+
+  Future<void> _verifyTwoFactor() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final ok = await _twoFactor.verify(_twoFactorController.text.trim());
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) {
+      _openOwnerAccounts();
+    } else {
+      setState(() => _error = 'Wrong code. Try again.');
     }
   }
 
@@ -144,16 +179,39 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
                   const Icon(Icons.lock, size: 56, color: Colors.teal),
                   const SizedBox(height: 16),
                   Text(
-                    hasPin
-                        ? 'Enter your PIN or verify with biometric to log in as owner.'
-                        : 'First owner login — set an owner PIN. '
-                            'You will need this same PIN to open the owner area '
-                            'from now on.',
+                    _twoFactorRequired
+                        ? 'PIN verified — one more step: enter your 6-digit authenticator code.'
+                        : hasPin
+                            ? 'Enter your PIN or verify with biometric to log in as owner.'
+                            : 'First owner login — set an owner PIN. '
+                                'You will need this same PIN to open the owner area '
+                                'from now on.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 15),
                   ),
                   const SizedBox(height: 20),
-                  if (!hasPin) ...[
+                  if (_twoFactorRequired) ...[
+                    const Text(
+                      'Enter the 6-digit code from your authenticator app.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _twoFactorController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        labelText: '6-digit code',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                      onSubmitted: (_) => _verifyTwoFactor(),
+                    ),
+                  ] else if (!hasPin) ...[
                     TextField(
                       controller: _pinController,
                       obscureText: true,
@@ -210,18 +268,23 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
                   ElevatedButton(
                     onPressed: _busy
                         ? null
-                        : (hasPin ? _unlockWithPin : _setupPin),
+                        : (_twoFactorRequired
+                            ? _verifyTwoFactor
+                            : (hasPin ? _unlockWithPin : _setupPin)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.teal,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                     child: Text(
-                      hasPin ? 'Log in' : 'Set PIN',
+                      _twoFactorRequired
+                          ? 'Verify'
+                          : (hasPin ? 'Log in' : 'Set PIN'),
                       style: const TextStyle(fontSize: 18),
                     ),
                   ),
-                  if (hasPin &&
+                  if (!_twoFactorRequired &&
+                      hasPin &&
                       _biometricEnabled &&
                       _biometricAvailable) ...[
                     const SizedBox(height: 12),

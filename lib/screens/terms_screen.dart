@@ -35,11 +35,7 @@ class TermsScreen extends StatelessWidget {
     (
       '4. Fees',
       'Swap fee: 0.09% of the swapped amount, charged in the coin you '
-          'receive. Monthly wallet fee: \$0.01 flat per month, due on the '
-          'last day of the month. The app shows the monthly fee and its due '
-          'date, but it does NOT deduct it from your balance itself — '
-          'without a server that deduction is not possible yet, so no fee '
-          'is ever taken silently and no fake "fee paid" is shown.',
+          'receive.',
     ),
     (
       '5. Buying USDT',
