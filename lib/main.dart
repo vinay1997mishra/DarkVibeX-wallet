@@ -1,5 +1,5 @@
 // VybeD Wallet — starter app for Vinay.
-// USDT (TRC20) on Tron. Default network: Nile testnet (see lib/config.dart).
+// USDT (TRC20) on Tron. Default network: Mainnet (see lib/config.dart).
 
 import 'dart:async';
 
@@ -271,7 +271,7 @@ class WelcomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Send and receive USDT (TRC20).\nLearn on testnet first, then use real money.',
+                'Send and receive USDT (TRC20).\nReal money — always double-check the address before sending.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15, color: Colors.grey),
               ),
