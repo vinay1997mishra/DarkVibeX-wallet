@@ -30,6 +30,7 @@ import 'package:flutter/services.dart';
 
 import '../config.dart';
 import '../models/transaction_model.dart';
+import '../services/coingecko_service.dart';
 import '../services/evm_service.dart';
 import '../services/evm_tx_status_service.dart';
 import '../services/token_list.dart';
@@ -89,6 +90,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Tokens: curated list se bahar ke, auto-detect + user ke custom.
   List<DetectedToken> _detectedTokens = [];
+
+  /// Airdrop tokens ka dollar price (contract -> USD, CoinGecko se).
+  Map<String, double> _detectedTokenUsd = {};
   List<TokenInfo> _customTokens = [];
   Map<String, double> _customTokenBalances = {};
 
@@ -316,6 +320,25 @@ class _HomeScreenState extends State<HomeScreen> {
       // Auto-detect fail ho to Home khaali nahi hota — section chhup jata hai.
     }
     if (mounted) setState(() => _detectedTokens = detected);
+    // Airdrop tokens ka dollar price (CoinGecko, contract se) — price
+    // na mile to sirf balance dikhta hai, section chhupta nahi.
+    if (detected.isNotEmpty) {
+      final platform = _chain == AppChain.tron
+          ? 'tron'
+          : _chain == AppChain.ethereum
+              ? 'ethereum'
+              : 'binance-smart-chain';
+      try {
+        final prices = await CoinGeckoService().fetchTokenPricesByContract(
+          platform: platform,
+          contractAddresses:
+              detected.map((t) => t.contractAddress).toList(),
+        );
+        if (mounted) setState(() => _detectedTokenUsd = prices);
+      } catch (_) {
+        // Price fail ho to sirf balance dikhta hai.
+      }
+    }
   }
 
   /// Quiet refresh for the 30-second timer: never shows an error banner,
@@ -929,16 +952,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // ---- New Tokens (auto-detect) ----
+                  // ---- Airdrop — New Tokens (auto-detect) ----
                   if (_detectedTokens.isNotEmpty) ...[
                     const Text(
-                      'New Tokens (auto-detect)',
+                      'Airdrop — New Tokens',
                       style:
                           TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                     ),
                     const Text(
-                      'These tokens were found at your address — whether or not they are in the curated list. '
-                      'They do not appear in the swap list automatically (scam risk).',
+                      'These tokens arrived at your address — airdrop or someone sent them. '
+                      'They do not appear in the swap list automatically (scam risk) — check the contract before sending them anywhere.',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     const SizedBox(height: 8),
@@ -953,10 +976,24 @@ class _HomeScreenState extends State<HomeScreen> {
                             subtitle: Text(
                               '${token.name} • ${shortAddress(token.contractAddress)}',
                             ),
-                            trailing: Text(
-                              token.balance.toStringAsFixed(4),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold),
+                            trailing: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  token.balance.toStringAsFixed(4),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold),
+                                ),
+                                if (_detectedTokenUsd[token.contractAddress
+                                        .toLowerCase()] !=
+                                    null)
+                                  Text(
+                                    '\$${(_detectedTokenUsd[token.contractAddress.toLowerCase()]! * token.balance).toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                        fontSize: 12, color: Colors.grey),
+                                  ),
+                              ],
                             ),
                           ),
                         )),
