@@ -331,7 +331,11 @@ class EthereumConfig {
   /// Bina key ke balance/send chalta hai, history nahi dikhegi.
   /// Free key: https://etherscan.io/apis (sign up → API Keys).
   /// V2 me ye ek key ETH + BSC dono chains par chalti hai.
-  static const String etherscanApiKey = '';
+  /// NEVER paste a real key here, this repo is public — the key comes
+  /// from a GitHub repo secret at build time (Settings -> Secrets ->
+  /// ETHERSCAN_API_KEY) via --dart-define (see build-apk.yml).
+  static const String etherscanApiKey =
+      String.fromEnvironment('ETHERSCAN_API_KEY', defaultValue: '');
 
   /// USDT ERC20 (Ethereum mainnet) — 0xdAC17F958D2ee523a2206206994597C13D831ec7
   /// (Tether, Etherscan se verify kiya 2026-11-19, 6 decimals).
@@ -379,9 +383,10 @@ class BscConfig {
 
   /// BSC history ke liye key — V2 me Etherscan ki ek hi free key
   /// saari chains (ETH + BSC) par chalti hai, isliye yahan Etherscan
-  /// wali key hi use hogi. Free key: https://etherscan.io/apis
-  /// (sign up → API Keys). BscScan ki alag key ab nahi chahiye.
-  static const String bscscanApiKey = '';
+  /// wali key hi use hogi (same ETHERSCAN_API_KEY secret, alag
+  /// BscScan key nahi chahiye).
+  static const String bscscanApiKey =
+      String.fromEnvironment('ETHERSCAN_API_KEY', defaultValue: '');
 
   /// USDT BEP20 (BNB mainnet) — Binance-Peg USDT, 18 decimals.
   /// ⚠️ BSC testnet par is contract ka USDT NAHI hai — testnet par
