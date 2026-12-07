@@ -53,6 +53,10 @@ dependencies:
   # hai (README section 7a dekho).
   app_links: ^7.2.2
 
+  # CoinGecko coin list ko phone par cache karna (24h) — All coins
+  # search + list screen ke liye.
+  shared_preferences: ^2.3.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

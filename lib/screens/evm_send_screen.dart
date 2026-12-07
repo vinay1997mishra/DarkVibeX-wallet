@@ -9,13 +9,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../config.dart';
+import '../services/address_validator.dart';
 import '../services/evm_service.dart';
 import '../services/token_list.dart';
 import '../services/wallet_service.dart';
 
 class EvmSendResult {
   final String txHash;
-  const EvmSendResult(this.txHash);
+  final String toAddress;
+  final double amount;
+  final String symbol;
+
+  const EvmSendResult(
+    this.txHash, {
+    required this.toAddress,
+    required this.amount,
+    required this.symbol,
+  });
 }
 
 class EvmSendScreen extends StatefulWidget {
@@ -25,6 +35,9 @@ class EvmSendScreen extends StatefulWidget {
   final Map<String, double> tokenBalances; // token id -> balance
   final List<TokenInfo> tokens; // native + tokens, is chain ke
 
+  /// Coin detail se aaye to ye token pehle se select ho (jaise USDT ERC20).
+  final String? initialTokenId;
+
   const EvmSendScreen({
     super.key,
     required this.chain,
@@ -32,6 +45,7 @@ class EvmSendScreen extends StatefulWidget {
     required this.nativeBalance,
     required this.tokenBalances,
     required this.tokens,
+    this.initialTokenId,
   });
 
   @override
@@ -46,6 +60,8 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
 
   TokenInfo? _selectedToken;
   String? _amountError;
+  String? _addressError;
+  String? _addressWarning;
   String? _sendError;
   String? _gasNote;
   bool _sending = false;
@@ -60,6 +76,17 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
     super.initState();
     _service = EvmService(chain: widget.chain);
     _selectedToken = _nativeToken;
+    // Coin detail se aaye ho to wahi token select karo (agar is chain
+    // ke tokens me hai to).
+    final initialId = widget.initialTokenId;
+    if (initialId != null) {
+      for (final t in widget.tokens) {
+        if (t.id == initialId) {
+          _selectedToken = t;
+          break;
+        }
+      }
+    }
     _loadGasNote();
   }
 
@@ -83,6 +110,24 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
   double _balanceOf(TokenInfo token) {
     if (token.isNative) return widget.nativeBalance;
     return widget.tokenBalances[token.id] ?? 0;
+  }
+
+  /// Live address check — EIP-55 checksum verify hota hai (validator
+  /// ready tha, Send screen se juda nahi tha). Galat checksum ho to
+  /// error, bina checksum wale address par warning. Khaali field par
+  /// kuch nahi dikhata.
+  void _onAddressChanged(String value) {
+    final address = value.trim();
+    setState(() {
+      if (address.isEmpty) {
+        _addressError = null;
+        _addressWarning = null;
+      } else {
+        final result = AddressValidator.validateEthereum(address);
+        _addressError = result.isValid ? null : result.error;
+        _addressWarning = result.isValid ? result.warning : null;
+      }
+    });
   }
 
   void _onAmountChanged(String value) {
@@ -115,10 +160,12 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
       );
       return;
     }
-    if (!toAddress.startsWith('0x') || toAddress.length != 42) {
+    // EIP-55 checksum verify — galat checksum wala address yahin rokta hai.
+    final validation = AddressValidator.validateEthereum(toAddress);
+    if (!validation.isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This does not look like a valid EVM address (0x + 40 chars).'),
+        SnackBar(
+          content: Text(validation.error ?? 'This address is not valid.'),
         ),
       );
       return;
@@ -136,7 +183,8 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
         title: const Text('Confirm'),
         content: Text(
           '$toAddress • ${widget.chain.displayName} • '
-          '$amount ${token.symbol}',
+          '$amount ${token.symbol}'
+          '${validation.warning != null ? '\n\n${validation.warning}' : ''}',
         ),
         actions: [
           TextButton(
@@ -178,7 +226,12 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
         );
       }
       if (!mounted) return;
-      Navigator.of(context).pop(EvmSendResult(txHash));
+      Navigator.of(context).pop(EvmSendResult(
+        txHash,
+        toAddress: toAddress,
+        amount: amount,
+        symbol: token.symbol,
+      ));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -264,12 +317,21 @@ class _EvmSendScreenState extends State<EvmSendScreen> {
             const SizedBox(height: 20),
             TextField(
               controller: _toController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: "Receiver's address",
                 hintText: 'Address starting with 0x...',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
+                errorText: _addressError,
               ),
+              onChanged: _onAddressChanged,
             ),
+            if (_addressWarning != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                _addressWarning!,
+                style: const TextStyle(fontSize: 12, color: Colors.orange),
+              ),
+            ],
             const SizedBox(height: 20),
             TextField(
               controller: _amountController,

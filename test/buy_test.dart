@@ -216,9 +216,8 @@ void main() {
     });
   });
 
-  group('Buy screen widget', () {
-    testWidgets('shows BOTH UPI and Card for India by default',
-        (tester) async {
+  group('Buy screen widget — Coming Soon (Mr. Wrong, 2026-12-07)', () {
+    testWidgets('shows Coming Soon and no Transak flow', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: BuyScreen(
@@ -227,59 +226,19 @@ void main() {
           ),
         ),
       );
-      expect(find.text('UPI'), findsOneWidget);
-      expect(find.text('Card'), findsOneWidget);
-      expect(find.text('Bank Transfer'), findsOneWidget);
-      expect(find.text('India (INR)'), findsOneWidget);
-      // Setup nahi hai to Buy button disabled + setup steps dikhte hain
-      // (quote aane ke baad — pehle rate dekho).
-      expect(find.text('TEST MODE (Transak staging) — no real money will be charged. Test with a test card / test details.'),
-          findsOneWidget);
-    });
-
-    testWidgets('changing country to USA shows Apple Pay + Google Pay',
-        (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: BuyScreen(
-            tronAddress: 'TTestAddress12345678901234567890',
-            evmAddress: '0x0000000000000000000000000000000000000001',
-          ),
-        ),
-      );
-      await tester.tap(find.text('India (INR)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('USA (USD)').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Apple Pay'), findsOneWidget);
-      expect(find.text('Google Pay'), findsOneWidget);
+      expect(find.text('Buy USDT'), findsOneWidget);
+      expect(find.text('Coming Soon'), findsOneWidget);
+      // Koi quote, koi Transak button, koi buy link nahi.
+      expect(find.text('See rate'), findsNothing);
       expect(find.text('UPI'), findsNothing);
+      expect(find.text('Card'), findsNothing);
+      expect(find.text('Copy buy link'), findsNothing);
+      expect(find.textContaining('Transak'), findsNothing);
+      expect(find.textContaining('darkvibex-wallet://buy'), findsNothing);
     });
 
-    testWidgets('INR quote shows Vinay ka set rate ₹110 = 1 USDT',
+    testWidgets('deep-link params still open the Coming Soon screen',
         (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: BuyScreen(
-            tronAddress: 'TTestAddress12345678901234567890',
-            evmAddress: '0x0000000000000000000000000000000000000001',
-          ),
-        ),
-      );
-      // ₹110 likho → Rate dekho → 1 USDT = ₹110 dikhna chahiye.
-      await tester.enterText(
-          find.byType(TextField), '110');
-      await tester.ensureVisible(find.text('See rate'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('See rate'));
-      await tester.pumpAndSettle();
-      expect(find.text('₹110 = 1 USDT — Vinay\'s set rate (\$1 = ₹110).'),
-          findsOneWidget);
-      expect(find.text('Copy buy link'), findsOneWidget);
-      expect(find.textContaining('darkvibex-wallet://buy'), findsOneWidget);
-    });
-
-    testWidgets('buy link params prefill the screen', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: BuyScreen(
@@ -294,9 +253,8 @@ void main() {
           ),
         ),
       );
-      // Amount pre-filled, UPI selected, link me 1100 dikhe.
-      expect(find.text('1100.00'), findsOneWidget);
-      expect(find.textContaining('fiatAmount=1100.00'), findsOneWidget);
+      expect(find.text('Coming Soon'), findsOneWidget);
+      expect(find.text('1100.00'), findsNothing);
     });
   });
 }
