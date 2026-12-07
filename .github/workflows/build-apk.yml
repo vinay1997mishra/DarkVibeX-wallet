@@ -14,11 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Java 17 (needed for the Android Gradle build)
+      # Java 21: AGP lint (lintVitalAnalyzeRelease) crashes on Java 17
+      # with NoSuchMethodError List.removeLast() (a Java 21 API) when
+      # parsing image_picker_android's ExifDataCopier.java Javadoc
+      # (2026-12-07, PR #4 build). Java 21 fixes the lint crash.
+      - name: Set up Java 21 (needed for the Android Gradle build)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Flutter (stable)
         uses: subosito/flutter-action@v2
