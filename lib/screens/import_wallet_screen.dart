@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../services/seed_backup_service.dart';
+import '../services/multi_wallet_service.dart';
 import '../services/wallet_service.dart';
 import '../widgets/seed_backup_agreement.dart';
 
 /// Brings back an existing wallet from its 12-word (or 24-word) phrase.
 class ImportWalletScreen extends StatefulWidget {
-  const ImportWalletScreen({super.key});
+  /// True = pehle se wallet hai, ye ek AUR wallet add kar raha hai
+  /// (My Wallets se). False = pehla wallet (Welcome screen se).
+  /// Add mode me seed backup nahi hoti (backup sirf pehle wallet ki
+  /// hoti hai — warna pehle wallet ka backup overwrite ho jata).
+  final bool isAddMode;
+
+  const ImportWalletScreen({super.key, this.isAddMode = false});
 
   @override
   State<ImportWalletScreen> createState() => _ImportWalletScreenState();
@@ -29,12 +36,19 @@ class _ImportWalletScreenState extends State<ImportWalletScreen> {
   }
 
   Future<void> _import() async {
-    if (_importing || !_choice.canProceed) return;
+    if (_importing || (!widget.isAddMode && !_choice.canProceed)) return;
     setState(() {
       _importing = true;
       _error = null;
     });
     try {
+      // Add mode: wallet list me add karo, seed backup SKIP.
+      if (widget.isAddMode) {
+        await MultiWalletService().addWallet(mnemonic: _controller.text);
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        return;
+      }
       final address = await _walletService.saveWallet(_controller.text);
       await _seedBackupService.clearLogoutRecord();
       // Seed backup: sirf tab jab user ne dono tick lagaye hon.
@@ -109,14 +123,25 @@ class _ImportWalletScreenState extends State<ImportWalletScreen> {
             const SizedBox(height: 12),
             // Agreement: pehla tick, phir dusra tick (seed-backup note),
             // ya Skip (NO seed backup). Bina iske Import nahi hota.
-            SeedBackupAgreementCard(
-              onChanged: (choice) => setState(() => _choice = choice),
-            ),
+            // Add mode me backup hoti hi nahi — sirf paper note dikhao.
+            if (widget.isAddMode)
+              const Text(
+                'Seed backup is only for your first wallet. Write down '
+                'these 12 words on paper and keep them in a safe place.',
+                style: TextStyle(fontSize: 13, color: Colors.grey),
+              )
+            else
+              SeedBackupAgreementCard(
+                onChanged: (choice) => setState(() => _choice = choice),
+              ),
             if (_error != null)
               Text(_error!, style: const TextStyle(color: Colors.red)),
             if (_error != null) const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: (_importing || !_choice.canProceed) ? null : _import,
+              onPressed: (_importing ||
+                      (!widget.isAddMode && !_choice.canProceed))
+                  ? null
+                  : _import,
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.teal,
                 foregroundColor: Colors.white,

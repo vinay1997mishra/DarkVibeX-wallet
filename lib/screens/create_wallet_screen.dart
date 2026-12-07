@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/seed_backup_service.dart';
+import '../services/multi_wallet_service.dart';
 import '../services/wallet_service.dart';
 import '../widgets/seed_backup_agreement.dart';
 
@@ -8,7 +9,13 @@ import '../widgets/seed_backup_agreement.dart';
 /// Step 3: only then the wallet is saved.
 /// The words are NEVER saved before the user confirms writing them down.
 class CreateWalletScreen extends StatefulWidget {
-  const CreateWalletScreen({super.key});
+  /// True = pehle se wallet hai, ye ek AUR wallet add kar raha hai
+  /// (My Wallets se). False = pehla wallet (Welcome screen se).
+  /// Add mode me seed backup nahi hoti (backup sirf pehle wallet ki
+  /// hoti hai — warna pehle wallet ka backup overwrite ho jata).
+  final bool isAddMode;
+
+  const CreateWalletScreen({super.key, this.isAddMode = false});
 
   @override
   State<CreateWalletScreen> createState() => _CreateWalletScreenState();
@@ -36,7 +43,10 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
 
   Future<void> _save() async {
     final preview = _preview;
-    if (preview == null || !_wroteDown || !_choice.canProceed || _saving) {
+    if (preview == null ||
+        !_wroteDown ||
+        (!widget.isAddMode && !_choice.canProceed) ||
+        _saving) {
       return;
     }
     setState(() {
@@ -44,6 +54,14 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
       _error = null;
     });
     try {
+      // Add mode: naya wallet list me add karo (active bhi yahi hoga).
+      // Seed backup SKIP — backup sirf pehle wallet ki hoti hai.
+      if (widget.isAddMode) {
+        await MultiWalletService().addWallet(mnemonic: preview.mnemonic);
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        return;
+      }
       final address = await _walletService.saveWallet(preview.mnemonic);
       // Naya wallet = purana logout record khatam.
       await _seedBackupService.clearLogoutRecord();
@@ -158,14 +176,24 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
               ),
               // Agreement: pehla tick, phir dusra tick (seed-backup note),
               // ya Skip (NO seed backup). Bina iske Save nahi hota.
-              SeedBackupAgreementCard(
-                onChanged: (choice) => setState(() => _choice = choice),
-              ),
+              // Add mode me backup hoti hi nahi — sirf paper note dikhao.
+              if (widget.isAddMode)
+                const Text(
+                  'Seed backup is only for your first wallet. Write down '
+                  'these 12 words on paper and keep them in a safe place.',
+                  style: TextStyle(fontSize: 13, color: Colors.grey),
+                )
+              else
+                SeedBackupAgreementCard(
+                  onChanged: (choice) => setState(() => _choice = choice),
+                ),
               if (_error != null)
                 Text(_error!, style: const TextStyle(color: Colors.red)),
               if (_error != null) const SizedBox(height: 8),
               ElevatedButton(
-                onPressed: (_wroteDown && _choice.canProceed && !_saving)
+                onPressed: (_wroteDown &&
+                        (widget.isAddMode || _choice.canProceed) &&
+                        !_saving)
                     ? _save
                     : null,
                 style: ElevatedButton.styleFrom(

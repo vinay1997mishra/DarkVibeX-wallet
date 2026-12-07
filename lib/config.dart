@@ -33,10 +33,19 @@ class TronConfig {
   /// up. Mainnet has no fallback yet — add one the same way when needed.
   static const String nileFallbackBaseUrl = 'https://api.nileex.io';
 
+  /// Last-resort connectivity fallback (main TronGrid endpoint).
+  /// Sirf tab use hota hai jab Nile ke dono host (nile.trongrid.io aur
+  /// api.nileex.io) DNS par fail ho jayein — us phone ke network par
+  /// ye teesra host resolve ho sakta hai. NOTE: ye MAINNET endpoint hai,
+  /// isliye Nile contract calls yahan koi result nahi deti — balance
+  /// reads fail hote hain aur Home par chhota friendly message dikhta
+  /// hai (raw DNS error kabhi nahi). Koi galat balance nahi dikhta.
+  static const String lastResortBaseUrl = 'https://api.trongrid.io';
+
   /// Base URLs to try, in order: primary first, then fallbacks.
   /// Mainnet currently has only the primary URL.
   static List<String> get baseUrls {
-    if (isTestnet) return [baseUrl, nileFallbackBaseUrl];
+    if (isTestnet) return [baseUrl, nileFallbackBaseUrl, lastResortBaseUrl];
     return [baseUrl];
   }
 
