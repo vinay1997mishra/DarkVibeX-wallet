@@ -719,7 +719,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final isTron = _chain == AppChain.tron;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('DarkVibeX Wallet'),
+        title: const Text('VybeD Wallet'),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
