@@ -40,8 +40,11 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      # TRONGRID_API_KEY comes from the repo secret (Settings -> Secrets).
+      # --dart-define puts it into the app without ever writing it in source.
+      # Without the secret the build still works (keyless, low rate limit).
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=TRONGRID_API_KEY=${{ secrets.TRONGRID_API_KEY }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
