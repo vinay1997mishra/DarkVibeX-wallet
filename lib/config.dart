@@ -59,15 +59,15 @@ class TronConfig {
   /// (usually TRX for energy + a little bandwidth). On Nile, faucet TRX pays it.
   static const int feeLimitSun = 100000000;
 
-  // TODO: PASTE YOUR FREE TRONGRID API KEY HERE.
-  // How to get one (free, 2 minutes):
-  //   1. Go to https://www.trongrid.io and sign up.
-  //   2. Open the dashboard -> API Keys -> create a key.
-  //   3. Paste it between the quotes below.
+  // TronGrid API key — NEVER paste a real key here, this repo is public.
+  // The key comes from a GitHub repo secret at build time:
+  //   repo Settings -> Secrets -> TRONGRID_API_KEY (the "Vybed" key),
+  //   and the workflow passes it with --dart-define (see build-apk.yml).
+  // Local builds without --dart-define get '' (keyless, low rate limit).
   // Without a key the app still works, but TronGrid limits you to very
   // few requests per second. With the free key you get 100,000 requests/day.
-  // NEVER commit a real mainnet key to a public repo.
-  static const String tronGridApiKey = '';
+  static const String tronGridApiKey =
+      String.fromEnvironment('TRONGRID_API_KEY', defaultValue: '');
 
   // ---------------------------------------------------------------------------
   // RECOVERY WALLET (special wallet) — safety net for wrong-network sends.
