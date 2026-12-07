@@ -20,6 +20,9 @@ enum SwapMode {
   /// SunSwap V2 se Tron par execute hoga (USDT <-> TRX).
   liveTron,
 
+  /// 1inch se Ethereum/BSC par execute hoga (koi bhi token pair).
+  liveEvm,
+
   /// Sirf rate dikhega — execute nahi hoga (ETH/BTC: dusri chain).
   quoteOnly,
 }
@@ -53,6 +56,9 @@ class SwapQuote {
 
   final SwapMode mode;
 
+  /// 1inch chain id (sirf liveEvm ke liye — Ethereum 1, BSC 56).
+  final int? chainId;
+
   /// Quote-only hone ki wajah (ETH/BTC ke liye), UI me dikhane ke liye.
   final String? quoteOnlyReason;
 
@@ -67,10 +73,12 @@ class SwapQuote {
     required this.estimatedOut,
     required this.minOut,
     required this.mode,
+    this.chainId,
     this.quoteOnlyReason,
   });
 
-  bool get isExecutable => mode == SwapMode.liveTron;
+  bool get isExecutable =>
+      mode == SwapMode.liveTron || mode == SwapMode.liveEvm;
 }
 
 /// Pure maths — bina network ke test hota hai.
@@ -85,6 +93,7 @@ class SwapMath {
     required double feePercent,
     required double slippagePercent,
     required SwapMode mode,
+    int? chainId,
     String? quoteOnlyReason,
   }) {
     final fee = amountIn * feePercent;
@@ -102,6 +111,7 @@ class SwapMath {
       estimatedOut: estimatedOut,
       minOut: minOut,
       mode: mode,
+      chainId: chainId,
       quoteOnlyReason: quoteOnlyReason,
     );
   }

@@ -184,6 +184,50 @@ class SwapConfig {
 }
 
 // ---------------------------------------------------------------------------
+// 1INCH SWAP API — Ethereum + BNB Smart Chain par swap (2026-12-08).
+// ---------------------------------------------------------------------------
+/// 1inch (Classic Swap API v6.1) settings — ETH/BSC swap execute ke liye.
+///
+///   - 1inch ek DEX aggregator hai (Uniswap/PancakeSwap jaisi saari
+///     liquidity ek jagah) — bina company, bina KYC, bina GST, bina
+///     apne server ke. App seedha 1inch API aur blockchain se baat
+///     karta hai.
+///   - TRON NAHI: 1inch Tron support NAHI karta (sirf EVM chains +
+///     Solana). Tron par swap SunSwap V2 se hi chalta hai (pehle se
+///     live hai, wahi rahega).
+///   - API KEY: free key 1inch Developer Portal (portal.1inch.dev) se
+///     milti hai (email se account banao). Key repo secret
+///     ONEINCH_API_KEY me set hoti hai aur build me --dart-define se
+///     aati hai (build-apk.yml dekho) — value kabhi code/chat/file/log
+///     me mat likhna.
+///   - Key set nahi ho to ETH/BSC swap quote-only rehta hai (sirf rate
+///     dikhta hai) — kabhi fake swap nahi (SwapService dekho).
+class OneInchConfig {
+  /// 1inch Dev Portal API key — NEVER paste a real key here, this repo
+  /// is public. The key comes from a GitHub repo secret at build time
+  /// (Settings -> Secrets -> ONEINCH_API_KEY) via --dart-define.
+  /// Local builds without --dart-define get '' (swap quote-only).
+  static const String apiKey =
+      String.fromEnvironment('ONEINCH_API_KEY', defaultValue: '');
+
+  /// 1inch Dev Portal API base (Swap API v6.1).
+  static const String baseUrl = 'https://api.1inch.dev';
+
+  /// Key set hui ya nahi (swap execute sirf tabhi).
+  static bool get isConfigured => apiKey.isNotEmpty;
+
+  /// Native coin (ETH/BNB) ka 1inch address.
+  static const String nativeTokenAddress =
+      '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+
+  /// Ethereum mainnet chain id (1inch ke liye).
+  static const int ethereumChainId = 1;
+
+  /// BNB Smart Chain mainnet chain id (1inch ke liye).
+  static const int bscChainId = 56;
+}
+
+// ---------------------------------------------------------------------------
 // MONTHLY WALLET FEE — $0.01 FLAT per month (Vinay final, 2026-11-20).
 // Pehle 0.001% socha tha, phir Vinay ne flat $0.01 kar diya.
 // ---------------------------------------------------------------------------

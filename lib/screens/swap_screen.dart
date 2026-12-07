@@ -1,11 +1,13 @@
 // Swap / Exchange screen — coin badlo, app ke andar hi.
 //
 // CHAIN SELECTOR: Tron / Ethereum / BNB Smart Chain.
-//   Tron:     USDT <-> TRX — LIVE execute (SunSwap V2, testnet pehle).
-//   Ethereum: USDT ERC20 / ETH / SHIB — sirf RATE (quote only).
-//             Swap (Uniswap) next step hai, abhi execute nahi hota.
-//   BNB:      USDT BEP20 / BNB — sirf RATE (quote only).
-//             Swap (PancakeSwap) next step hai, abhi execute nahi hota.
+//   Tron:     USDT <-> TRX — LIVE execute (SunSwap V2).
+//   Ethereum: USDT ERC20 / ETH / SHIB + koi bhi token (contract se) —
+//             LIVE execute (1inch aggregator, key set ho to).
+//   BNB:      USDT BEP20 / BNB + koi bhi token (contract se) —
+//             LIVE execute (1inch aggregator, key set ho to).
+//   Key set nahi ho to ETH/BSC par sirf RATE dikhta hai (quote only) —
+//   kabhi fake swap nahi (SwapService dekho).
 //
 // Har coin ke SAATH uska network dikhta hai ("USDT • Tron (TRC20)",
 // "USDT • BNB Smart Chain (BEP20)") — taaki dono USDT kabhi mix na hon.
@@ -50,6 +52,15 @@ class _SwapScreenState extends State<SwapScreen> {
 
   SwapChain _chain = SwapChain.tron;
   List<TokenInfo> _customTokens = [];
+
+  /// EVM chains par contract address se add kiye hue tokens (sirf is
+  /// screen ke session ke liye — Tron custom tokens se alag hain).
+  List<TokenInfo> _evmCustomTokens = [];
+
+  /// Contract address field (EVM chains par naya coin swap karne ke liye).
+  final _contractController = TextEditingController();
+  bool _loadingContract = false;
+  String? _contractError;
   TokenInfo? _from;
   TokenInfo? _to;
   SwapQuote? _quote;
@@ -63,7 +74,7 @@ class _SwapScreenState extends State<SwapScreen> {
   final Map<String, double> _evmBalances = {};
 
   List<TokenInfo> get _chainTokens {
-    final all = [...curatedTokens, ..._customTokens];
+    final all = [...curatedTokens, ..._customTokens, ..._evmCustomTokens];
     switch (_chain) {
       case SwapChain.tron:
         return all
@@ -72,11 +83,19 @@ class _SwapScreenState extends State<SwapScreen> {
       case SwapChain.ethereum:
         return all
             .where((t) =>
-                t.id == 'USDT-ERC20' || t.id == 'ETH' || t.id == 'SHIB')
+                t.id == 'USDT-ERC20' ||
+                t.id == 'ETH' ||
+                t.id == 'SHIB' ||
+                (t.id.startsWith('CUSTOM-') &&
+                    t.network.startsWith('Ethereum')))
             .toList();
       case SwapChain.bsc:
         return all
-            .where((t) => t.id == 'USDT-BEP20' || t.id == 'BNB')
+            .where((t) =>
+                t.id == 'USDT-BEP20' ||
+                t.id == 'BNB' ||
+                (t.id.startsWith('CUSTOM-') &&
+                    t.network.startsWith('BNB Smart Chain')))
             .toList();
     }
   }
@@ -172,6 +191,46 @@ class _SwapScreenState extends State<SwapScreen> {
     });
   }
 
+  /// Contract address se naya coin lao (EVM chains) — on-chain se
+  /// naam/symbol/decimals fetch karke list me jodo (sirf is session).
+  /// Galat/fake contract ho to fetch fail hoga aur coin add nahi hoga.
+  Future<void> _addContractToken() async {
+    final contract = _contractController.text.trim();
+    if (!contract.startsWith('0x') || contract.length != 42) {
+      setState(() => _contractError =
+          'Enter a valid 0x contract address (42 characters).');
+      return;
+    }
+    setState(() {
+      _loadingContract = true;
+      _contractError = null;
+    });
+    try {
+      final service = _chain == SwapChain.ethereum
+          ? EvmService.ethereum()
+          : EvmService.bsc();
+      final info = await service.getTokenInfo(contract);
+      if (!mounted) return;
+      setState(() {
+        if (!_evmCustomTokens.any((t) =>
+            t.contractAddress?.toLowerCase() == contract.toLowerCase())) {
+          _evmCustomTokens = [..._evmCustomTokens, info];
+        }
+        _to = info;
+        _quote = null;
+        _contractController.clear();
+      });
+      await _loadEvmBalances();
+    } catch (e) {
+      if (mounted) {
+        setState(() =>
+            _contractError = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingContract = false);
+    }
+  }
+
   Future<void> _getQuote() async {
     final from = _from;
     final to = _to;
@@ -233,9 +292,11 @@ class _SwapScreenState extends State<SwapScreen> {
             ),
             Text('Minimum you will receive: '
                 '${quote.minOut.toStringAsFixed(6)} ${quote.to.symbol}'),
-            const Text(
-              'Network fee (TRX gas) will be charged separately.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+            Text(
+              _chain == SwapChain.tron
+                  ? 'Network fee (TRX gas) will be charged separately.'
+                  : 'Network fee (${_chain == SwapChain.ethereum ? 'ETH' : 'BNB'} gas) will be charged separately.',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
         ),
@@ -260,6 +321,7 @@ class _SwapScreenState extends State<SwapScreen> {
       final result = await _swapService.executeSwap(
         quote: quote,
         fromAddress: widget.fromAddress,
+        evmAddress: widget.evmAddress,
       );
       if (!mounted) return;
       setState(() => _doneTxId = result.txId);
@@ -284,6 +346,7 @@ class _SwapScreenState extends State<SwapScreen> {
   @override
   void dispose() {
     _amountController.dispose();
+    _contractController.dispose();
     super.dispose();
   }
 
@@ -321,8 +384,9 @@ class _SwapScreenState extends State<SwapScreen> {
             if (_chain != SwapChain.tron) ...[
               const SizedBox(height: 8),
               Text(
-                'On $_chainLabel, swap only shows the rate for now — '
-                'execution will come in the next step (Uniswap / PancakeSwap).',
+                OneInchConfig.isConfigured
+                    ? 'On $_chainLabel, swap executes through 1inch (on-chain) — any token by contract address can be swapped.'
+                    : 'On $_chainLabel, swap needs the 1inch API key — the key is not set, so only the rate is shown. (Free key: 1inch Developer Portal.)',
                 style: const TextStyle(fontSize: 13, color: Colors.grey),
               ),
             ],
@@ -367,6 +431,39 @@ class _SwapScreenState extends State<SwapScreen> {
               Text(
                 '${to.network} • Balance: ${_balanceOf(to).toStringAsFixed(4)} ${to.symbol}',
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ],
+            // ---- Naya coin (contract address se) — EVM chains par ----
+            if (_chain != SwapChain.tron) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _contractController,
+                      decoration: const InputDecoration(
+                        labelText: 'New coin contract (0x...)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed:
+                        _loadingContract ? null : _addContractToken,
+                    child: const Text('Add'),
+                  ),
+                ],
+              ),
+              if (_contractError != null) ...[
+                const SizedBox(height: 4),
+                Text(_contractError!,
+                    style: const TextStyle(color: Colors.red, fontSize: 12)),
+              ],
+              const SizedBox(height: 4),
+              const Text(
+                'CoinGecko list me naya coin search karo, uska contract address yahan dalo — phir usse swap kar sakte ho.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],
             const SizedBox(height: 20),
@@ -511,7 +608,11 @@ class _SwapScreenState extends State<SwapScreen> {
                     Text('Tx: $_doneTxId',
                         style: const TextStyle(fontSize: 12)),
                     Text(
-                      'Tronscan: ${TronConfig.txExplorerUrl(_doneTxId!)}',
+                      _chain == SwapChain.tron
+                          ? 'Tronscan: ${TronConfig.txExplorerUrl(_doneTxId!)}'
+                          : _chain == SwapChain.ethereum
+                              ? 'Etherscan: ${EthereumConfig.chain.txExplorerUrl(_doneTxId!)}'
+                              : 'BscScan: ${BscConfig.chain.txExplorerUrl(_doneTxId!)}',
                       style: const TextStyle(fontSize: 12),
                     ),
                     const Text(

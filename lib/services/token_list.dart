@@ -176,10 +176,10 @@ const List<TokenInfo> curatedTokens = [
     coinGeckoId: 'tether',
     decimals: 6,
     contractAddress: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
-    network: 'Ethereum (ERC20) — swap quote only',
+    network: 'Ethereum (ERC20)',
     quoteOnly: true,
     quoteOnlyReason:
-        'USDT ERC20 balance/send works on the Ethereum network. Swap (Uniswap) is not in this starter — only the rate is shown for now, that is the next step.',
+        'USDT ERC20 balance/send works on the Ethereum network. Swap executes through 1inch (on-chain) when the 1inch API key is set — without the key, only the rate is shown.',
   ),
   TokenInfo(
     id: 'BNB',
@@ -188,10 +188,10 @@ const List<TokenInfo> curatedTokens = [
     coinGeckoId: 'binancecoin',
     decimals: 18,
     contractAddress: null, // native coin — koi contract nahi
-    network: 'BNB Smart Chain (native) — swap quote only',
+    network: 'BNB Smart Chain (native)',
     quoteOnly: true,
     quoteOnlyReason:
-        'BNB balance/send works on the BNB Smart Chain. Swap (PancakeSwap) is not in this starter — only the rate is shown for now, that is the next step.',
+        'BNB balance/send works on the BNB Smart Chain. Swap executes through 1inch (on-chain) when the 1inch API key is set — without the key, only the rate is shown.',
   ),
   TokenInfo(
     id: 'USDT-BEP20',
@@ -200,10 +200,10 @@ const List<TokenInfo> curatedTokens = [
     coinGeckoId: 'tether',
     decimals: 18, // BEP20 wala USDT 18 decimals ka hota hai (TRC20: 6)
     contractAddress: '0x55d398326f99059fF775485246999027B3197955',
-    network: 'BNB Smart Chain (BEP20) — swap quote only',
+    network: 'BNB Smart Chain (BEP20)',
     quoteOnly: true,
     quoteOnlyReason:
-        'USDT BEP20 balance/send works on the BNB Smart Chain. Swap (PancakeSwap) is not in this starter — only the rate is shown for now, that is the next step.',
+        'USDT BEP20 balance/send works on the BNB Smart Chain. Swap executes through 1inch (on-chain) when the 1inch API key is set — without the key, only the rate is shown.',
   ),
   TokenInfo(
     id: 'ETH',
@@ -211,10 +211,10 @@ const List<TokenInfo> curatedTokens = [
     name: 'Ethereum',
     coinGeckoId: 'ethereum',
     decimals: 18,
-    network: 'Ethereum (native) — swap quote only',
+    network: 'Ethereum (native)',
     quoteOnly: true,
     quoteOnlyReason:
-        'ETH balance/send works on the Ethereum network. Swap (Uniswap) is not in this starter — only the rate is shown for now, that is the next step.',
+        'ETH balance/send works on the Ethereum network. Swap executes through 1inch (on-chain) when the 1inch API key is set — without the key, only the rate is shown.',
   ),
   TokenInfo(
     id: 'SHIB',
@@ -222,10 +222,10 @@ const List<TokenInfo> curatedTokens = [
     name: 'Shiba Inu',
     coinGeckoId: 'shiba-inu',
     decimals: 18,
-    network: 'Ethereum (ERC20) — swap quote only',
+    network: 'Ethereum (ERC20)',
     quoteOnly: true,
     quoteOnlyReason:
-        'SHIB balance/send works on the Ethereum network. Swap (Uniswap) is not in this starter — only the rate is shown for now, that is the next step.',
+        'SHIB balance/send works on the Ethereum network. Swap executes through 1inch (on-chain) when the 1inch API key is set — without the key, only the rate is shown.',
   ),
   TokenInfo(
     id: 'BTC',

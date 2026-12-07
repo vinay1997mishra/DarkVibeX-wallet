@@ -31,6 +31,8 @@ import 'package:pointycastle/digests/keccak.dart';
 import '../config.dart';
 import '../models/swap_model.dart';
 import '../models/transaction_model.dart';
+import 'evm_service.dart';
+import 'oneinch_service.dart';
 import 'token_list.dart';
 import 'trongrid_endpoint.dart';
 import 'trongrid_service.dart';
@@ -44,9 +46,16 @@ class SwapService {
   /// using the shared client; they are not TronGrid.)
   final http.Client _client;
 
-  SwapService({TronGridService? api, http.Client? httpClient})
-      : _api = api ?? TronGridService(),
-        _client = httpClient ?? http.Client();
+  /// 1inch client (Ethereum/BSC swap) — tests inject a mock.
+  final OneInchService _oneInch;
+
+  SwapService({
+    TronGridService? api,
+    http.Client? httpClient,
+    OneInchService? oneInch,
+  })  : _api = api ?? TronGridService(),
+        _client = httpClient ?? http.Client(),
+        _oneInch = oneInch ?? OneInchService();
 
   // ---------------------------------------------------------------------------
   // Prices — CoinGecko free API (no key needed, rate-limited)
@@ -108,7 +117,9 @@ class SwapService {
 
   /// Dono taraf Tron ke coins hon (USDT/TRX) to on-chain quote try karo.
   /// Pool na ho / quote fail ho to CoinGecko estimate par gir jao.
-  /// ETH/SHIB/BTC hamesha CoinGecko quote-only hote hain.
+  /// Dono taraf ek hi EVM chain (Ethereum/BSC) ho to 1inch se quote —
+  /// key set ho to live execute, nahi to CoinGecko quote-only.
+  /// Cross-chain pair (jaise USDT-TRC20 -> ETH) hamesha quote-only hai.
   Future<SwapQuote> getQuote({
     required TokenInfo from,
     required TokenInfo to,
@@ -117,6 +128,17 @@ class SwapService {
     if (amountIn <= 0) throw Exception('The amount must be more than 0.');
     if (from.symbol == to.symbol) {
       throw Exception('Both sides have the same coin — there is no point in swapping.');
+    }
+
+    // EVM pair — 1inch (Tron pair nahi, isliye SunSwap check se pehle).
+    final evmChainId = _evmChainIdForPair(from, to);
+    if (evmChainId != null) {
+      return _getEvmQuote(
+        from: from,
+        to: to,
+        amountIn: amountIn,
+        chainId: evmChainId,
+      );
     }
 
     final isTronPair = from.isTronToken && to.isTronToken;
@@ -173,6 +195,100 @@ class SwapService {
     );
   }
 
+  /// EVM pair ka 1inch chain id — dono taraf ek hi chain ho to wahi,
+  /// nahi to null (cross-chain / Tron pair).
+  int? _evmChainIdForPair(TokenInfo from, TokenInfo to) {
+    final a = _evmChainIdFor(from);
+    final b = _evmChainIdFor(to);
+    if (a == null || b == null || a != b) return null;
+    return a;
+  }
+
+  /// Ek token kis EVM chain ka hai — curated id ya network string se.
+  /// Tron/BTC tokens ke liye null.
+  int? _evmChainIdFor(TokenInfo token) {
+    switch (token.id) {
+      case 'USDT-ERC20':
+      case 'ETH':
+      case 'SHIB':
+        return OneInchConfig.ethereumChainId;
+      case 'USDT-BEP20':
+      case 'BNB':
+        return OneInchConfig.bscChainId;
+    }
+    if (token.network.startsWith('Ethereum')) {
+      return OneInchConfig.ethereumChainId;
+    }
+    if (token.network.startsWith('BNB Smart Chain')) {
+      return OneInchConfig.bscChainId;
+    }
+    return null;
+  }
+
+  /// 1inch ke liye token address — native coin ke liye 0xeeee...,
+  /// nahi to contract address (curated contracts config se).
+  String _oneInchAddressFor(TokenInfo token) {
+    if (token.isNative) return OneInchService.nativeTokenAddress;
+    if (token.id == 'USDT-ERC20') return EthereumConfig.usdtErc20Contract;
+    if (token.id == 'USDT-BEP20') return BscConfig.usdtBep20Contract;
+    if (token.id == 'SHIB') return EthereumConfig.shibContract;
+    return token.contractAddress ?? '';
+  }
+
+  /// EVM pair ka quote — 1inch on-chain rate (key set ho to liveEvm),
+  /// nahi to CoinGecko estimate + quote-only (setup reason ke saath).
+  Future<SwapQuote> _getEvmQuote({
+    required TokenInfo from,
+    required TokenInfo to,
+    required double amountIn,
+    required int chainId,
+  }) async {
+    final fee = SwapConfig.swapServiceFeePercent;
+    final slippage = SwapConfig.swapSlippagePercent;
+    if (!OneInchConfig.isConfigured) {
+      final prices = await fetchUsdPrices();
+      final rate = rateFromUsdPrices(from, to, prices);
+      return SwapMath.buildQuote(
+        from: from,
+        to: to,
+        amountIn: amountIn,
+        rate: rate,
+        rateSource: 'CoinGecko (estimate)',
+        feePercent: fee,
+        slippagePercent: slippage,
+        mode: SwapMode.quoteOnly,
+        quoteOnlyReason:
+            'Swap execute ke liye 1inch API key chahiye — key set nahi '
+            'hai, isliye sirf rate dikh raha hai. Free key: 1inch '
+            'Developer Portal (portal.1inch.dev) se banao.',
+      );
+    }
+    final netIn = amountIn * (1 - fee);
+    final netInSmallest = _toSmallest(netIn, from.decimals);
+    final quote = await _oneInch.getQuote(
+      chainId: chainId,
+      src: _oneInchAddressFor(from),
+      dst: _oneInchAddressFor(to),
+      amount: netInSmallest,
+    );
+    final out = _fromSmallest(quote.dstAmountSmallest, to.decimals);
+    if (out <= 0) {
+      throw Exception('1inch quote nahi mila — is pair par liquidity nahi hai.');
+    }
+    final rate = out / netIn;
+    return SwapMath.buildQuote(
+      from: from,
+      to: to,
+      amountIn: amountIn,
+      rate: rate,
+      rateSource: '1inch (on-chain)',
+      feePercent: fee,
+      slippagePercent: slippage,
+      mode: SwapMode.liveEvm,
+      chainId: chainId,
+    );
+  }
+
   /// SunSwap V2 router getAmountsOut — pool ka asli rate.
   /// Returns amountOut (To coin me). Pool na ho to throw karta hai.
   Future<double> _routerQuote(
@@ -198,18 +314,23 @@ class SwapService {
   // Execute — sirf USDT <-> TRX, Tron par, testnet pehle
   // ---------------------------------------------------------------------------
 
-  /// Quote ko execute karta hai. Sirf liveTron mode me chalta hai —
-  /// quote-only pair par call karo to Exception (UI Confirm ko disable
-  /// rakhta hai, ye doosri line of defence hai).
+  /// Quote ko execute karta hai. Sirf liveTron/liveEvm mode me chalta
+  /// hai — quote-only pair par call karo to Exception (UI Confirm ko
+  /// disable rakhta hai, ye doosri line of defence hai).
   /// Returns txId + fee collection ki jaankari.
+  /// [evmAddress] sirf liveEvm (1inch) swap ke liye chahiye (0x...).
   Future<SwapResult> executeSwap({
     required SwapQuote quote,
     required String fromAddress,
+    String? evmAddress,
   }) async {
     if (!quote.isExecutable) {
       throw Exception(
         'This swap cannot be executed — ${quote.quoteOnlyReason ?? 'rate quote only'}.',
       );
+    }
+    if (quote.mode == SwapMode.liveEvm) {
+      return _executeEvmSwap(quote: quote, evmAddress: evmAddress);
     }
     final from = quote.from;
     final to = quote.to;
@@ -282,6 +403,102 @@ class SwapService {
       feeDestination: fee.destination,
       feeNote: fee.note,
     );
+  }
+
+  /// 1inch swap execute (Ethereum/BSC) — allowance -> approve -> swap.
+  /// Private key sirf phone par sign karne ke liye use hoti hai.
+  /// Fee: EVM swap par owner fee wallet (TRC20 address) me fee nahi
+  /// bheji ja sakti — fee ka hissa user ke wallet me hi rehta hai
+  /// (fee wallet set na hone jaisa hi, kabhi fake collection nahi).
+  Future<SwapResult> _executeEvmSwap({
+    required SwapQuote quote,
+    required String? evmAddress,
+  }) async {
+    final chainId = quote.chainId;
+    if (chainId == null) {
+      throw Exception('Swap chain nahi mila.');
+    }
+    if (evmAddress == null || evmAddress.isEmpty) {
+      throw Exception('EVM address nahi mila.');
+    }
+    final evm = chainId == OneInchConfig.ethereumChainId
+        ? EvmService.ethereum()
+        : EvmService.bsc();
+    final privateKey = await WalletService().getEthereumPrivateKeyHex();
+    final from = quote.from;
+    final netInSmallest = _toSmallest(quote.netAmountIn, from.decimals);
+    final deadline =
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 + 20 * 60;
+
+    // 1) Approve (sirf token ke liye — native ETH/BNB ko nahi chahiye).
+    if (!from.isNative) {
+      final tokenAddress = _oneInchAddressFor(from);
+      final allowance = await _oneInch.getAllowance(
+        chainId: chainId,
+        tokenAddress: tokenAddress,
+        walletAddress: evmAddress,
+      );
+      if (allowance < netInSmallest) {
+        final approveTx = await _oneInch.getApproveTx(
+          chainId: chainId,
+          tokenAddress: tokenAddress,
+          amount: netInSmallest,
+        );
+        final approveHash = await evm.sendRawTransaction(
+          fromAddress: evmAddress,
+          to: approveTx.to,
+          data: approveTx.dataBytes,
+          valueWei: BigInt.zero,
+          privateKeyHex: privateKey,
+          gasLimit: approveTx.gasLimit,
+        );
+        await _waitForEvmConfirmation(evm, approveHash);
+      }
+    }
+
+    // 2) Swap tx (1inch calldata) — sign + broadcast.
+    final swap = await _oneInch.getSwapTx(
+      chainId: chainId,
+      src: _oneInchAddressFor(from),
+      dst: _oneInchAddressFor(quote.to),
+      amount: netInSmallest,
+      from: evmAddress,
+      slippage: SwapConfig.swapSlippagePercent * 100,
+      deadline: deadline,
+    );
+    final txHash = await evm.sendRawTransaction(
+      fromAddress: evmAddress,
+      to: swap.tx.to,
+      data: swap.tx.dataBytes,
+      valueWei: swap.tx.valueWei,
+      privateKeyHex: privateKey,
+      gasLimit: swap.tx.gasLimit,
+    );
+    await _waitForEvmConfirmation(evm, txHash);
+    return SwapResult(
+      txId: txHash,
+      quote: quote,
+      feeCollected: false,
+      feeDestination: null,
+      feeNote:
+          'EVM swap par fee owner ke TRC20 fee wallet me nahi bheji ja '
+          'sakti — fee ka hissa tumhare wallet me hi rehta hai.',
+    );
+  }
+
+  /// EVM tx confirm hone ka wait — zyada se zyada ~60 second.
+  Future<void> _waitForEvmConfirmation(EvmService evm, String txHash) async {
+    for (var i = 0; i < 6; i++) {
+      await Future.delayed(const Duration(seconds: 10));
+      final status = await evm.getTxStatus(txHash);
+      if (status == 'confirmed') return;
+      if (status == 'failed') {
+        throw Exception('The transaction failed (tx: $txHash).');
+      }
+    }
+    // Timeout: transaction abhi bhi Pending ho sakti hai — caller
+    // History me status dekh sakta hai. Yahan throw nahi karte taaki
+    // swap ka txId user ko mil jaye.
   }
 
   /// Service fee owner ke fee wallet ko bhejta hai (agar set hai).

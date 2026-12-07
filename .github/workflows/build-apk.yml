@@ -40,12 +40,12 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      # TRONGRID_API_KEY and ETHERSCAN_API_KEY come from repo secrets
-      # (Settings -> Secrets).
+      # TRONGRID_API_KEY, ETHERSCAN_API_KEY and ONEINCH_API_KEY come
+      # from repo secrets (Settings -> Secrets).
       # --dart-define puts it into the app without ever writing it in source.
       # Without the secret the build still works (keyless, low rate limit).
       - name: Build release APK
-        run: flutter build apk --release --dart-define=TRONGRID_API_KEY=${{ secrets.TRONGRID_API_KEY }} --dart-define=ETHERSCAN_API_KEY=${{ secrets.ETHERSCAN_API_KEY }}
+        run: flutter build apk --release --dart-define=TRONGRID_API_KEY=${{ secrets.TRONGRID_API_KEY }} --dart-define=ETHERSCAN_API_KEY=${{ secrets.ETHERSCAN_API_KEY }} --dart-define=ONEINCH_API_KEY=${{ secrets.ONEINCH_API_KEY }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

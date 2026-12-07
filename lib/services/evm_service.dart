@@ -287,6 +287,51 @@ class EvmService {
     return _signAndSend(tx, privateKeyHex);
   }
 
+  /// 1inch jaisi kisi bhi ready-made transaction (to/data/value) ko sign
+  /// karke bhejta hai — swap calldata ke liye. Returns tx hash.
+  /// Gas: [gasLimit] diya ho to wahi, nahi to eth_estimateGas + 20%
+  /// buffer (sendToken jaisa). Private key sirf phone par use hoti hai.
+  Future<String> sendRawTransaction({
+    required String fromAddress,
+    required String to,
+    required Uint8List data,
+    required BigInt valueWei,
+    required String privateKeyHex,
+    BigInt? gasLimit,
+  }) async {
+    final gasPrice = await getGasPriceWei();
+    final nonce = await getNonce(fromAddress);
+    var limit = gasLimit ?? BigInt.zero;
+    if (limit <= BigInt.zero) {
+      limit = BigInt.from(500000);
+      try {
+        final est = await _rpc('eth_estimateGas', [
+          {
+            'from': fromAddress,
+            'to': to,
+            'data': '0x${_bytesToHex(data)}',
+            'value': '0x${valueWei.toRadixString(16)}',
+          },
+          'latest',
+        ]);
+        limit = BigInt.parse(est.toString().substring(2), radix: 16);
+        // Estimate par 20% buffer — estimate se kam gas ho to tx fail hoti hai.
+        limit = limit * BigInt.from(12) ~/ BigInt.from(10);
+      } catch (_) {
+        // Estimate fail ho to default 500000 se try karo.
+      }
+    }
+    final tx = _buildLegacyTx(
+      nonce: nonce,
+      gasPrice: gasPrice,
+      gasLimit: limit,
+      to: to,
+      valueWei: valueWei,
+      data: data,
+    );
+    return _signAndSend(tx, privateKeyHex);
+  }
+
   /// Ek legacy (type 0) transaction banata hai — unsigned RLP ke liye
   /// 9 fields (chainId, 0, 0 aakhri me — EIP-155 signing ke liye).
   List<dynamic> _buildLegacyTx({
