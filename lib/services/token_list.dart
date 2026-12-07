@@ -41,6 +41,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import 'trongrid_endpoint.dart';
 import 'wallet_service.dart';
 
 /// Ek coin/token ki poori pehchan — list me sirf itna hi chahiye.
@@ -276,8 +277,12 @@ class CustomTokenService {
 
   final FlutterSecureStorage _store;
 
-  CustomTokenService({FlutterSecureStorage? storage})
-      : _store = storage ?? _storage;
+  /// HTTP client — tests inject a mock; production uses a real client.
+  final http.Client _client;
+
+  CustomTokenService({FlutterSecureStorage? storage, http.Client? httpClient})
+      : _store = storage ?? _storage,
+        _client = httpClient ?? http.Client();
 
   Future<List<TokenInfo>> getCustomTokens() async {
     final raw = await _store.read(key: _kCustomTokens);
@@ -380,6 +385,14 @@ class CustomTokenService {
 
   // --- TronGrid read-only call helpers ------------------------------------
 
+  Map<String, String> get _triggerHeaders {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (TronConfig.tronGridApiKey.isNotEmpty) {
+      headers['TRON-PRO-API-KEY'] = TronConfig.tronGridApiKey;
+    }
+    return headers;
+  }
+
   Future<String> _callString(String contract, String function) async {
     final hex = await _triggerConstant(contract, function, '');
     return decodeAbiString(hex);
@@ -396,23 +409,19 @@ class CustomTokenService {
     String functionSelector,
     String parameter,
   ) async {
-    final uri = Uri.parse(
-      '${TronConfig.baseUrl}/wallet/triggerconstantcontract',
-    );
-    final headers = <String, String>{'Content-Type': 'application/json'};
-    if (TronConfig.tronGridApiKey.isNotEmpty) {
-      headers['TRON-PRO-API-KEY'] = TronConfig.tronGridApiKey;
-    }
-    final res = await http.post(
-      uri,
-      headers: headers,
-      body: jsonEncode({
-        'owner_address': 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb', // zero address
-        'contract_address': contract,
-        'function_selector': functionSelector,
-        'parameter': parameter,
-        'visible': true,
-      }),
+    final res = await tronGridRequest(
+      TronConfig.baseUrls,
+      (base) => _client.post(
+        Uri.parse('$base/wallet/triggerconstantcontract'),
+        headers: _triggerHeaders,
+        body: jsonEncode({
+          'owner_address': 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb', // zero address
+          'contract_address': contract,
+          'function_selector': functionSelector,
+          'parameter': parameter,
+          'visible': true,
+        }),
+      ),
     );
     if (res.statusCode != 200) {
       throw Exception('Token details could not be fetched (HTTP ${res.statusCode}).');

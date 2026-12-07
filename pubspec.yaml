@@ -54,8 +54,16 @@ dependencies:
   app_links: ^7.2.2
 
   # CoinGecko coin list ko phone par cache karna (24h) — All coins
-  # search + list screen ke liye.
+  # search + list screen ke liye. Me page bhi isi se display name
+  # save karta hai (local only).
   shared_preferences: ^2.3.0
+
+  # Me page: display picture ko app documents directory me save karna
+  # (local only — kahin upload nahi hota).
+  path_provider: ^2.1.0
+
+  # Me page: display picture gallery se chunna.
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

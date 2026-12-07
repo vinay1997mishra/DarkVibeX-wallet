@@ -3,6 +3,8 @@
 // No network, no real money.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:usdt_wallet_app/services/buy_link.dart';
 import 'package:usdt_wallet_app/services/buy_service.dart';
 
@@ -112,38 +114,60 @@ void main() {
     });
   });
 
-  group('Vinay ka set rate — \$1 = ₹110', () {
-    test('₹110 me 1 USDT milta hai', () {
-      final quote = BuyService.buildInrEstimate(fiatAmount: 110);
-      expect(quote.estimatedUsdt, closeTo(1, 0.0001));
-      expect(quote.fiatCurrency, 'INR');
-      expect(quote.rateSource,
-          "Vinay's set rate — \$1 = ₹110 (1 USDT = ₹110)");
-    });
+  group('Live online rate — no fixed ₹110 anywhere in Buy', () {
+    // CoinGecko returns the live USDT rate; the app uses it as-is.
+    http.Client mockRateClient(double inrRate) {
+      return MockClient((request) async {
+        if (request.url.host.contains('coingecko')) {
+          return http.Response('{"tether":{"inr":$inrRate}}', 200);
+        }
+        return http.Response('not found', 404);
+      });
+    }
 
-    test('₹1100 me 10 USDT, ₹55 me 0.5 USDT', () {
-      expect(BuyService.buildInrEstimate(fiatAmount: 1100).estimatedUsdt,
-          closeTo(10, 0.0001));
-      expect(BuyService.buildInrEstimate(fiatAmount: 55).estimatedUsdt,
-          closeTo(0.5, 0.0001));
-    });
-
-    test('fixed rate is exactly 110', () {
-      expect(BuyService.fixedInrPerUsdt, 110.0);
-    });
-
-    test('getQuote INR par bina network ke fixed rate deta hai', () async {
-      final quote = await BuyService().getQuote(
-        fiatAmount: 220,
+    test('INR quote uses the live CoinGecko rate (₹88.50)', () async {
+      final service = BuyService(client: mockRateClient(88.5));
+      final quote = await service.getQuote(
+        fiatAmount: 8850,
         country: BuyCountry.byId('IN'),
       );
-      expect(quote.estimatedUsdt, closeTo(2, 0.0001));
-      expect(quote.rateSource, contains('₹110'));
+      expect(quote.estimatedUsdt, closeTo(100, 0.001));
+      expect(quote.fiatCurrency, 'INR');
+      expect(quote.rateSource, 'CoinGecko (estimate)');
+      expect(quote.rateSource, isNot(contains('110')));
     });
 
-    test('INR estimate zero amount par throw karta hai', () {
+    test('a different live rate gives a different estimate', () async {
+      final service = BuyService(client: mockRateClient(90.0));
+      final quote = await service.getQuote(
+        fiatAmount: 9000,
+        country: BuyCountry.byId('IN'),
+      );
+      expect(quote.estimatedUsdt, closeTo(100, 0.001));
+      expect(quote.usdtPerFiat, closeTo(1 / 90.0, 0.0001));
+    });
+
+    test('live rate fetch failing throws — no fixed fallback', () async {
+      final failing = MockClient(
+        (_) async => http.Response('error', 500),
+      );
+      final service = BuyService(client: failing);
       expect(
-        () => BuyService.buildInrEstimate(fiatAmount: 0),
+        () => service.getQuote(
+          fiatAmount: 110,
+          country: BuyCountry.byId('IN'),
+        ),
+        throwsException,
+      );
+    });
+
+    test('zero amount throws', () async {
+      final service = BuyService(client: mockRateClient(88.5));
+      expect(
+        () => service.getQuote(
+          fiatAmount: 0,
+          country: BuyCountry.byId('IN'),
+        ),
         throwsException,
       );
     });

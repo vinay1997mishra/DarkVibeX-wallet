@@ -202,37 +202,18 @@ class BuyService {
 
   static const _coinGeckoBase = 'https://api.coingecko.com/api/v3';
 
-  /// Vinay ka SET rate — $1 = ₹110 (2026-11-20, DarkVibeX coin rate
-  /// wala hi rate). INR buy ka estimate ISI rate se banta hai:
-  ///   1 USDT = ₹110  →  ₹110 me 1 USDT, ₹1100 me 10 USDT, ₹55 me 0.5 USDT.
-  /// Ye market rate nahi hai — CoinGecko market rate isse alag ho sakta
-  /// hai (~₹88-90). INR par hamesha ye set rate dikhega; USD/GBP/EUR
-  /// par CoinGecko estimate chalta hai (neeche getQuote dekho).
-  static const double fixedInrPerUsdt = 110.0;
-
-  /// INR estimate — fixed ₹110 rate se, bina network ke.
-  static BuyQuote buildInrEstimate({required double fiatAmount}) {
-    if (fiatAmount <= 0) throw Exception('The amount must be more than 0.');
-    return BuyQuote(
-      fiatAmount: fiatAmount,
-      fiatCurrency: 'INR',
-      fiatSymbol: '₹',
-      usdtPerFiat: 1 / fixedInrPerUsdt,
-      estimatedUsdt: fiatAmount / fixedInrPerUsdt,
-      rateSource: "Vinay's set rate — \$1 = ₹110 (1 USDT = ₹110)",
-    );
-  }
-
-  /// Quote banao: INR ho to fixed ₹110 rate (bina network), baaki
-  /// currencies par CoinGecko se live estimate.
+  /// Live online quote for buying USDT with fiat. Har currency ke liye
+  /// (INR included) CoinGecko se LIVE market rate fetch hota hai — Buy
+  /// me koi FIXED rate nahi hai (Vinay, 2026-11-21: fixed rate hatana
+  /// hai, Transak ka live online buy rate dikhana hai). Live rate na
+  /// mile to throw karta hai — screen tab error dikhati hai, koi
+  /// made-up rate nahi. Transak checkout par apna LIVE buy rate + fee
+  /// dikhata hai; checkout rate hi final hai.
   Future<BuyQuote> getQuote({
     required double fiatAmount,
     required BuyCountry country,
   }) async {
     if (fiatAmount <= 0) throw Exception('The amount must be more than 0.');
-    if (country.fiatCurrency == 'INR') {
-      return buildInrEstimate(fiatAmount: fiatAmount);
-    }
     final rate = await fetchUsdtFiatRate(country.fiatCurrency);
     return buildEstimate(
       fiatAmount: fiatAmount,
