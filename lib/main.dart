@@ -103,23 +103,15 @@ class _WalletGateState extends State<WalletGate> {
     }
   }
 
+  /// Buy deep link (darkvibex-wallet://buy?...) — Buy Coming Soon hai
+  /// (Mr. Wrong, 2026-12-07), isliye link se bhi Coming Soon screen
+  /// khulti hai. Transak flow nahi chalta.
   Future<void> _openBuy(BuyLinkParams params) async {
-    final tronAddress = await _walletService.getAddress();
-    final evmAddress = await _walletService.getEthereumAddress();
     final navigator = MyApp.navigatorKey.currentState;
-    if (tronAddress == null ||
-        tronAddress.isEmpty ||
-        evmAddress.isEmpty ||
-        navigator == null) {
-      return;
-    }
+    if (navigator == null) return;
     navigator.push(
       MaterialPageRoute(
-        builder: (_) => BuyScreen(
-          tronAddress: tronAddress,
-          evmAddress: evmAddress,
-          initialParams: params,
-        ),
+        builder: (_) => const BuyScreen(),
       ),
     );
   }

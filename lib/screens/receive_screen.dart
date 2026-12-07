@@ -2,17 +2,57 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-/// Shows your address as a QR code so someone can send you USDT.
-/// Only USDT on Tron (TRC20) may be sent here.
+/// Kaunsa network ka address dikh raha hai — warning text usi hisab se.
+/// Tron par sirf USDT (TRC20); Ethereum/BSC par us chain ke coins.
+enum ReceiveNetwork { tron, ethereum, bsc }
+
+/// Shows your address as a QR code so someone can send you crypto.
+/// Warning hamesha current network ke hisab se dikhta hai (pehle har
+/// network par TRC20 wala text dikhta tha — galat tha).
 class ReceiveScreen extends StatelessWidget {
   final String address;
+  final ReceiveNetwork network;
 
-  const ReceiveScreen({super.key, required this.address});
+  const ReceiveScreen({
+    super.key,
+    required this.address,
+    this.network = ReceiveNetwork.tron,
+  });
+
+  String get _title {
+    switch (network) {
+      case ReceiveNetwork.tron:
+        return 'Receive USDT';
+      case ReceiveNetwork.ethereum:
+        return 'Receive on Ethereum';
+      case ReceiveNetwork.bsc:
+        return 'Receive on BNB Smart Chain';
+    }
+  }
+
+  String get _warning {
+    switch (network) {
+      case ReceiveNetwork.tron:
+        return 'Send only USDT (TRC20) to this address. If you send any '
+            'other coin (like Bitcoin or Ethereum USDT), your money will '
+            'be lost forever.';
+      case ReceiveNetwork.ethereum:
+        return 'Send only coins on the Ethereum network (ERC20) to this '
+            'address — like ETH or USDT (ERC20). If you send a coin from '
+            'another network (like Tron USDT or Bitcoin), your money may '
+            'be lost forever.';
+      case ReceiveNetwork.bsc:
+        return 'Send only coins on the BNB Smart Chain (BEP20) to this '
+            'address — like BNB or USDT (BEP20). If you send a coin from '
+            'another network (like Tron USDT or Bitcoin), your money may '
+            'be lost forever.';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Receive USDT')),
+      appBar: AppBar(title: Text(_title)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -62,11 +102,9 @@ class ReceiveScreen extends StatelessWidget {
                 color: Colors.orange.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
-                'Send only USDT (TRC20) to this address. If you send any other coin '
-                '(like Bitcoin or Ethereum USDT), your money will be lost '
-                'forever.',
-                style: TextStyle(color: Colors.orange),
+              child: Text(
+                _warning,
+                style: const TextStyle(color: Colors.orange),
               ),
             ),
           ],

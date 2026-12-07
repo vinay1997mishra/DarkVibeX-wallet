@@ -31,6 +31,7 @@ import 'package:flutter/services.dart';
 import '../config.dart';
 import '../models/transaction_model.dart';
 import '../services/evm_service.dart';
+import '../services/evm_tx_status_service.dart';
 import '../services/monthly_fee_service.dart';
 import '../services/seed_backup_service.dart';
 import '../services/token_list.dart';
@@ -41,6 +42,8 @@ import '../utils/format.dart';
 import '../widgets/status_chip.dart';
 import 'add_custom_token_screen.dart';
 import 'buy_screen.dart';
+import 'coin_detail_screen.dart';
+import 'coin_list_screen.dart';
 import 'evm_send_screen.dart';
 import 'history_screen.dart';
 import 'owner_login_screen.dart';
@@ -62,9 +65,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _walletService = WalletService();
-  final _seedBackupService = SeedBackupService();
   final _api = TronGridService();
   final _txStatus = TxStatusService();
+  final _evmTxStatus = EvmTxStatusService();
+  final _seedBackupService = SeedBackupService();
   final _customTokenService = CustomTokenService();
 
   AppChain _chain = AppChain.tron;
@@ -93,8 +97,14 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Refreshes balance + history every 30s so incoming payments appear.
   Timer? _balanceTimer;
 
+  // EVM pending transactions (just sent, not confirmed yet) — Tron jaisi.
+  List<EvmPendingTx> _pendingEvmTxs = [];
+
   /// One polling timer per pending transaction (cancelled on dispose).
   final Map<String, Timer> _pollTimers = {};
+
+  /// One polling timer per pending EVM transaction.
+  final Map<String, Timer> _evmPollTimers = {};
 
   EvmChainConfig get _evmChainConfig =>
       _chain == AppChain.ethereum ? EthereumConfig.chain : BscConfig.chain;
@@ -131,6 +141,9 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final timer in _pollTimers.values) {
       timer.cancel();
     }
+    for (final timer in _evmPollTimers.values) {
+      timer.cancel();
+    }
     super.dispose();
   }
 
@@ -147,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await _refreshForChain();
       if (_chain == AppChain.tron) await _recheckPendingTxs();
+      await _recheckPendingEvmTxs();
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
@@ -346,6 +360,161 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Re-checks EVM pending transactions saved from earlier (app was
+  /// closed while a send was still Pending). Confirmed/failed ones are
+  /// removed; still-pending ones start polling again. Tron wale
+  /// _recheckPendingTxs jaisa.
+  Future<void> _recheckPendingEvmTxs() async {
+    final pending = await _evmTxStatus.getPendingTxs();
+    if (!mounted) return;
+    setState(() => _pendingEvmTxs = pending);
+    var changed = false;
+    for (final tx in List<EvmPendingTx>.from(pending)) {
+      final status = await _evmTxStatus.fetchStatus(tx);
+      if (!mounted) return;
+      if (status == TxStatus.confirmed || status == TxStatus.failed) {
+        await _evmTxStatus.removePendingTx(tx.txHash);
+        changed = true;
+      } else {
+        _startEvmPolling(tx);
+      }
+    }
+    if (changed && mounted) {
+      final updated = await _evmTxStatus.getPendingTxs();
+      if (mounted) setState(() => _pendingEvmTxs = updated);
+      await _refreshForChain();
+    }
+  }
+
+  void _startEvmPolling(EvmPendingTx tx) {
+    if (_evmPollTimers.containsKey(tx.txHash)) return;
+    _evmPollTimers[tx.txHash] = _evmTxStatus.pollTxStatus(tx, (status) {
+      if (!mounted) return;
+      _evmPollTimers.remove(tx.txHash);
+      if (status == TxStatus.confirmed) {
+        _onEvmTxSettled(tx, true);
+      } else if (status == TxStatus.failed) {
+        _onEvmTxSettled(tx, false);
+      }
+    });
+  }
+
+  Future<void> _onEvmTxSettled(EvmPendingTx tx, bool confirmed) async {
+    setState(() {
+      _pendingEvmTxs.removeWhere((t) => t.txHash == tx.txHash);
+    });
+    await _refreshForChain();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          confirmed
+              ? 'Transaction confirmed! Balance updated.'
+              : 'Transaction failed. No money was sent (only a small fee was charged).',
+        ),
+        backgroundColor: confirmed ? Colors.green : Colors.red,
+      ),
+    );
+  }
+
+  /// Current network ke held balances — CoinGecko id se (list screen).
+  Map<String, double> get _heldBalancesById {
+    final map = <String, double>{};
+    if (_chain == AppChain.tron) {
+      map['tether'] = _usdtBalance;
+      map['tron'] = _trxBalance;
+      for (final token in _customTokens) {
+        final balance = _customTokenBalances[token.id] ?? 0;
+        if (balance > 0 && token.coinGeckoId.isNotEmpty) {
+          map[token.coinGeckoId] = balance;
+        }
+      }
+    } else if (_chain == AppChain.ethereum) {
+      map['ethereum'] = _evmNativeBalance;
+      map['tether'] = _evmTokenBalances['USDT-ERC20'] ?? 0;
+      map['shiba-inu'] = _evmTokenBalances['SHIB'] ?? 0;
+    } else {
+      map['binancecoin'] = _evmNativeBalance;
+      map['tether'] = _evmTokenBalances['USDT-BEP20'] ?? 0;
+    }
+    return map;
+  }
+
+  /// Symbol se balance — detected/custom tokens jinka CoinGecko id nahi.
+  Map<String, double> get _heldBalancesBySymbol {
+    final map = <String, double>{};
+    for (final token in _detectedTokens) {
+      if (token.balance > 0) {
+        map[token.symbol.toUpperCase()] = token.balance;
+      }
+    }
+    if (_chain == AppChain.tron) {
+      for (final token in _customTokens) {
+        final balance = _customTokenBalances[token.id] ?? 0;
+        if (balance > 0) map[token.symbol.toUpperCase()] = balance;
+      }
+    }
+    return map;
+  }
+
+  String get _currentChainLabel {
+    switch (_chain) {
+      case AppChain.tron:
+        return 'Tron';
+      case AppChain.ethereum:
+        return 'Ethereum';
+      case AppChain.bsc:
+        return 'BNB Smart Chain';
+    }
+  }
+
+  /// All-coins list kholo (search + puri list + balance). Detail se Send
+  /// chuna ho to wahi chain par send screen kholo.
+  Future<void> _openCoinList() async {
+    final request = await Navigator.of(context).push<CoinSendRequest>(
+      MaterialPageRoute(
+        builder: (_) => CoinListScreen(
+          heldBalancesById: _heldBalancesById,
+          heldBalancesBySymbol: _heldBalancesBySymbol,
+          tronAddress: _address ?? '',
+          evmAddress: _evmAddress ?? '',
+          currentChainId: _chain == AppChain.tron
+              ? 'tron'
+              : _chain == AppChain.ethereum
+                  ? 'ethereum'
+                  : 'bsc',
+          currentChainLabel: _currentChainLabel,
+        ),
+      ),
+    );
+    if (request == null || !mounted) return;
+    final chain = request.chainId == 'tron'
+        ? AppChain.tron
+        : request.chainId == 'ethereum'
+            ? AppChain.ethereum
+            : AppChain.bsc;
+    if (chain != _chain) {
+      await _onChainChanged(chain);
+      if (!mounted) return;
+    }
+    if (chain == AppChain.tron) {
+      // Tron par SendScreen sirf USDT (TRC20) bhejta hai.
+      if (request.tokenId == 'USDT-TRC20') {
+        await _openSend();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'TRX send is not available yet — only USDT (TRC20) can be sent on Tron.',
+            ),
+          ),
+        );
+      }
+    } else {
+      await _openEvmSend(initialTokenId: request.tokenId);
+    }
+  }
+
   Future<void> _openSend() async {
     if (_chain == AppChain.tron) {
       final address = _address;
@@ -386,27 +555,47 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     } else {
       // Ethereum / BNB: EVM send screen.
-      final address = _evmAddress;
-      if (address == null) return;
-      final result = await Navigator.of(context).push<EvmSendResult>(
-        MaterialPageRoute(
-          builder: (_) => EvmSendScreen(
-            chain: _evmChainConfig,
-            fromAddress: address,
-            nativeBalance: _evmNativeBalance,
-            tokenBalances: _evmTokenBalances,
-            tokens: _evmTokens,
-          ),
+      await _openEvmSend();
+    }
+  }
+
+  Future<void> _openEvmSend({String? initialTokenId}) async {
+    final address = _evmAddress;
+    if (address == null) return;
+    final result = await Navigator.of(context).push<EvmSendResult>(
+      MaterialPageRoute(
+        builder: (_) => EvmSendScreen(
+          chain: _evmChainConfig,
+          fromAddress: address,
+          nativeBalance: _evmNativeBalance,
+          tokenBalances: _evmTokenBalances,
+          tokens: _evmTokens,
+          initialTokenId: initialTokenId,
         ),
+      ),
+    );
+    if (result == null || !mounted) return;
+      // EVM send bhi ab Tron jaisa Pending track karta hai (receipt
+      // polling) — sirf tx hash + snackbar nahi.
+      final pending = EvmPendingTx(
+        txHash: result.txHash,
+        chainId: _evmChainConfig.id,
+        to: result.toAddress,
+        amount: result.amount,
+        symbol: result.symbol,
+        timestampMs: DateTime.now().millisecondsSinceEpoch,
       );
-      if (result == null || !mounted) return;
+      await _evmTxStatus.savePendingTx(pending);
+      if (!mounted) return;
+      setState(() => _pendingEvmTxs.insert(0, pending));
+      _startEvmPolling(pending);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Sent! Tx: ${result.txHash}'),
+        const SnackBar(
+          content: Text('Sent! Status: Pending — your balance will update automatically once it is confirmed.'),
         ),
       );
       await _refreshForChain();
-    }
   }
 
   Future<void> _openSwap() async {
@@ -426,16 +615,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) await _refreshForChain();
   }
 
+  /// Buy — Coming Soon (Mr. Wrong, 2026-12-07): button visible rehta
+  /// hai, tap par Coming Soon screen khulti hai. Transak flow nahi chalta.
   Future<void> _openBuy() async {
-    final address = _address;
-    final evmAddress = _evmAddress;
-    if (address == null || evmAddress == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => BuyScreen(
-          tronAddress: address,
-          evmAddress: evmAddress,
-        ),
+        builder: (_) => const BuyScreen(),
       ),
     );
     if (mounted) await _refreshForChain();
@@ -519,13 +704,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _onChainChanged(AppChain chain) {
+  Future<void> _onChainChanged(AppChain chain) async {
     setState(() {
       _chain = chain;
       _loading = true;
       _error = null;
     });
-    _loadAll();
+    await _loadAll();
   }
 
   @override
@@ -536,6 +721,11 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('DarkVibeX Wallet'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.search),
+            tooltip: 'Search all coins',
+            onPressed: _openCoinList,
+          ),
           if (isTron)
             IconButton(
               icon: const Icon(Icons.history),
@@ -662,8 +852,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               : () {
                                   Navigator.of(context).push(
                                     MaterialPageRoute(
-                                      builder: (_) =>
-                                          ReceiveScreen(address: address),
+                                      builder: (_) => ReceiveScreen(
+                                        address: address,
+                                        network: _chain == AppChain.tron
+                                            ? ReceiveNetwork.tron
+                                            : _chain == AppChain.ethereum
+                                                ? ReceiveNetwork.ethereum
+                                                : ReceiveNetwork.bsc,
+                                      ),
                                     ),
                                   );
                                 },
@@ -694,7 +890,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: ElevatedButton.icon(
                           onPressed: _openBuy,
                           icon: const Icon(Icons.add_shopping_cart),
-                          label: const Text('Buy'),
+                          label: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('Buy'),
+                              Text(
+                                'Coming Soon',
+                                style: TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.teal,
                             foregroundColor: Colors.white,
@@ -724,6 +929,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                     ),
+                  const SizedBox(height: 8),
+                  // ---- All coins (search + puri list + balance) ----
+                  OutlinedButton.icon(
+                    onPressed: _openCoinList,
+                    icon: const Icon(Icons.list, size: 18),
+                    label: const Text('All coins'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
                   const SizedBox(height: 24),
 
                   // ---- New Tokens (auto-detect) ----
@@ -808,6 +1023,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           .take(5)
                           .map((tx) => _txTile(tx, _address)),
                   ] else ...[
+                    // Pending EVM sends — receipt aane tak Pending dikhte hain.
+                    ..._pendingEvmTxs
+                        .where((tx) => tx.chainId == _evmChainConfig.id)
+                        .map((tx) => _pendingEvmTxTile(tx)),
                     if (_evmHistoryNote != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1018,6 +1237,25 @@ class _HomeScreenState extends State<HomeScreen> {
           ' • ${formatDateTime(tx.timestampMs)}',
         ),
         trailing: StatusChip(status: tx.status),
+      ),
+    );
+  }
+
+  Widget _pendingEvmTxTile(EvmPendingTx tx) {
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: Colors.orange.withOpacity(0.15),
+          child: const Icon(Icons.arrow_upward, color: Colors.orange),
+        ),
+        title: Text(
+          '-${tx.amount.toStringAsFixed(4)} ${tx.symbol}',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          'To ${shortAddress(tx.to)} • ${formatDateTime(tx.timestampMs)}',
+        ),
+        trailing: const StatusChip(status: TxStatus.pending),
       ),
     );
   }
