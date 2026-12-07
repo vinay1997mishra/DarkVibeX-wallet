@@ -33,6 +33,7 @@ import '../models/transaction_model.dart';
 import '../services/coingecko_service.dart';
 import '../services/evm_service.dart';
 import '../services/evm_tx_status_service.dart';
+import '../services/oneinch_service.dart';
 import '../services/token_list.dart';
 import '../services/trongrid_service.dart';
 import '../services/tx_status_service.dart';
@@ -239,10 +240,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (address == null) return;
     final service = _evmService;
     double native = 0;
+    var nativeFailed = false;
     final tokenBalances = <String, double>{};
+    final failedTokens = <TokenInfo>[];
     try {
       native = await service.getNativeBalance(address);
-    } catch (_) {}
+    } catch (_) {
+      nativeFailed = true;
+    }
     for (final token in _evmTokens) {
       if (token.contractAddress == null) continue;
       try {
@@ -253,6 +258,31 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       } catch (_) {
         tokenBalances[token.id] = 0;
+        failedTokens.add(token);
+      }
+    }
+    // Primary (RPC) fail ho to 1inch Balance API backup — ek hi call
+    // se native + saare failed tokens bhar lo. Primary kaam kare to
+    // ye call hoti hi nahi (extra calls nahi).
+    if (nativeFailed || failedTokens.isNotEmpty) {
+      try {
+        final fallback = await service.getBalancesFallback(address);
+        if (nativeFailed) {
+          native = OneInchService.balanceAsDouble(
+            fallback,
+            OneInchService.nativeTokenAddress,
+            18,
+          );
+        }
+        for (final token in failedTokens) {
+          tokenBalances[token.id] = OneInchService.balanceAsDouble(
+            fallback,
+            token.contractAddress!,
+            token.decimals,
+          );
+        }
+      } catch (_) {
+        // Backup bhi fail ho to 0 hi rehta hai (pehle jaisa behavior).
       }
     }
     List<EvmTx> history = [];

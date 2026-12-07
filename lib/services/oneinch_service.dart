@@ -15,6 +15,16 @@
 // 1inch tx broadcast NAHI karta — sign + broadcast app khud karta hai
 // (EvmService.sendRawTransaction se).
 //
+// BALANCE API (v1.2) — backup balance source (Ethereum + BSC):
+//   GET /balance/v1.2/{chainId}/balances/{walletAddress} — token
+//   address (lowercase) -> balance (smallest units, string). Native
+//   coin 0xeeee... address se milta hai. Zero balances bhi aate hain
+//   (client-side filter karte hain). Primary balance (RPC/Etherscan)
+//   fail ho to hi call hoti hai — primary kaam kare to ek bhi extra
+//   call nahi (EvmService.getBalancesFallback dekho).
+// Docs: https://business.1inch.com/portal/documentation/apis/balance
+// (2026-12-08 ko verify kiya — Balance API v1.2, Bearer auth.)
+//
 // API KEY: free key 1inch Developer Portal (portal.1inch.dev) se milti
 // hai (email se account). Key repo secret ONEINCH_API_KEY me set hoti
 // hai aur build me --dart-define se aati hai (build-apk.yml dekho) —
@@ -265,6 +275,56 @@ class OneInchService {
       valueWei: BigInt.zero,
       gasPriceWei: gasPrice,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Balance API (v1.2) — backup balance source
+  // ---------------------------------------------------------------------------
+
+  /// Wallet ke saare token balances (chainId + address se).
+  /// Returns: token address (lowercase) -> balance (smallest units).
+  /// Native coin 0xeeee... key se milta hai. Zero balances filter
+  /// karke aate hain (parseBalances dekho).
+  /// Sirf backup ke liye — primary RPC/Etherscan fail ho to hi call karo.
+  Future<Map<String, BigInt>> getBalances({
+    required int chainId,
+    required String walletAddress,
+  }) async {
+    _requireKey();
+    final uri = Uri.parse(
+      '${OneInchConfig.baseUrl}/balance/v1.2/$chainId/balances/$walletAddress',
+    );
+    final res = await _client.get(uri, headers: _headers);
+    if (res.statusCode != 200) throw Exception(_errorMessage(res));
+    return parseBalances(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  /// Pure parser — bina network ke test hota hai.
+  /// Keys lowercase hoti hain, values smallest units (string).
+  /// Zero ya galat values skip hoti hain.
+  static Map<String, BigInt> parseBalances(Map<String, dynamic> json) {
+    final out = <String, BigInt>{};
+    for (final entry in json.entries) {
+      final key = entry.key.toLowerCase();
+      final value =
+          BigInt.tryParse(entry.value?.toString() ?? '') ?? BigInt.zero;
+      if (value <= BigInt.zero) continue;
+      out[key] = value;
+    }
+    return out;
+  }
+
+  /// Balances map se ek token ka amount (double) — contract address
+  /// ya native (0xeeee...) se, decimals ke hisab se. Na mile to 0.
+  /// Pure — bina network ke test hota hai.
+  static double balanceAsDouble(
+    Map<String, BigInt> balances,
+    String tokenAddress,
+    int decimals,
+  ) {
+    final smallest = balances[tokenAddress.toLowerCase()];
+    if (smallest == null) return 0;
+    return fromSmallestUnits(smallest, decimals);
   }
 
   /// 1inch error ko chhota friendly message banao.
