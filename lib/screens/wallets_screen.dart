@@ -26,6 +26,7 @@ import '../services/token_list.dart';
 import '../services/trongrid_service.dart';
 import '../utils/format.dart';
 import 'create_wallet_screen.dart';
+import 'delete_wallet_screen.dart';
 import 'import_wallet_screen.dart';
 import 'wallet_detail_screen.dart';
 
@@ -266,9 +267,27 @@ class _WalletsScreenState extends State<WalletsScreen> {
     if (mounted) await _load();
   }
 
-  Future<void> _delete(WalletEntry wallet) async {
+  /// Delete page (seed ke saath) kholo; seed na mile to purana dialog.
+  Future<bool?> _confirmDeleteWithSeed(WalletEntry wallet) async {
     final isLast = _wallets.length == 1;
-    final yes = await showDialog<bool>(
+    String? mnemonic;
+    try {
+      mnemonic = await _multi.getMnemonic(wallet.id);
+    } catch (_) {
+      mnemonic = null;
+    }
+    if (!mounted) return false;
+    if (mnemonic != null && mnemonic.isNotEmpty) {
+      return Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => DeleteWalletScreen(
+            walletName: wallet.name,
+            mnemonic: mnemonic!,
+          ),
+        ),
+      );
+    }
+    return showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('Delete ${wallet.name}?'),
@@ -294,6 +313,12 @@ class _WalletsScreenState extends State<WalletsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _delete(WalletEntry wallet) async {
+    // Delete button tap par seed dikhane wala PAGE khulta hai — user
+    // delete karne se pehle is wallet ke 12 words dekh/save kar le.
+    final yes = await _confirmDeleteWithSeed(wallet);
     if (yes != true) return;
     final noneLeft = await _multi.deleteWallet(wallet.id);
     if (!mounted) return;

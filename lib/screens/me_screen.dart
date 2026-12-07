@@ -16,6 +16,7 @@ import '../services/seed_backup_service.dart';
 import '../services/two_factor_service.dart';
 import '../services/wallet_service.dart';
 import '../utils/format.dart';
+import 'delete_wallet_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'terms_screen.dart';
 import 'wallets_screen.dart';
@@ -481,8 +482,28 @@ class _MeScreenState extends State<MeScreen> {
     );
   }
 
-  Future<void> _confirmDeleteWallet() async {
-    final yes = await showDialog<bool>(
+  /// Delete page (seed ke saath) kholo; seed na mile to purana dialog.
+  /// True sirf jab user ne page par Delete confirm kiya ho.
+  Future<bool?> _confirmDeleteWithSeed() async {
+    String? mnemonic;
+    try {
+      mnemonic = await WalletService().getMnemonic();
+    } catch (_) {
+      mnemonic = null;
+    }
+    if (!mounted) return false;
+    if (mnemonic != null && mnemonic.isNotEmpty) {
+      final active = await MultiWalletService().activeWallet();
+      final name = active?.name ?? 'wallet';
+      if (!mounted) return false;
+      return Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) =>
+              DeleteWalletScreen(walletName: name, mnemonic: mnemonic!),
+        ),
+      );
+    }
+    return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete wallet?'),
@@ -509,6 +530,12 @@ class _MeScreenState extends State<MeScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDeleteWallet() async {
+    // Delete button tap par seed dikhane wala PAGE khulta hai — user
+    // delete karne se pehle apne 12 words dekh/save kar le.
+    final yes = await _confirmDeleteWithSeed();
     if (yes == true) {
       // Logout date record karo — delete se PEHLE. Isi din se
       // seed-backup recovery ki 3-month window shuru hoti hai
