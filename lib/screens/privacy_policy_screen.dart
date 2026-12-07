@@ -33,7 +33,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
     (
       '4. Seed backup (only if you agreed)',
       'If you agreed to a seed backup when you created the wallet, your '
-          'seed is saved encrypted on the server, permanently. Only the '
+          'seed is saved encrypted on the server. Only the '
           'owner can view it — other users cannot. You can ask for the '
           'backup to be deleted. If you skipped the backup, no seed is '
           'saved anywhere.',

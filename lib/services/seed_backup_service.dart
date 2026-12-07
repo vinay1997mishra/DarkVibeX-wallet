@@ -15,9 +15,12 @@
 //     saved rehne ke baad bhi.
 //   - Agreement me 2 tickmarks — pehla agreement tick, uske baad dusra
 //     tickmark show hoga usme seed-backup note likha hoga.
-//   - "Your seed backup is saved. If you forget your seed, prove you are
-//     a real user from your original phone and get your login back within
-//     3 months after logout."
+//   - "Your seed backup is saved."
+//
+// UI NOTE (Mr. Wrong, 2026-12-08): UI me time mention NAHI — na 1 din,
+// na 3 months, na permanent. Sirf "seed backup is saved". Rule (retention
+// PERMANENT, 3-month recovery window) code me waise hi hai — sirf UI
+// wording badli hai, enforcement (canDiscloseSeed) bilkul waisa hi hai.
 //
 // SEPARATE OPEN NOTICE (terms me chhupa kar nahi — agreement screen par
 // alag se khul kar dikhta hai):
@@ -83,19 +86,19 @@ import '../config.dart';
 // ---------------------------------------------------------------------------
 
 class SeedBackupPolicy {
-  /// Exact English wording (Vinay final — ek akshar bhi mat badlo).
-  static const String exactNotice =
-      'Your seed backup is saved. If you forget your seed, prove you are '
-      'a real user from your original phone and get your login back within '
-      '3 months after logout.';
+  /// Exact English wording (Mr. Wrong, 2026-12-08: sirf "seed backup is
+  /// saved" — UI me na 1 din, na 3 months, na permanent).
+  static const String exactNotice = 'Your seed backup is saved.';
 
   /// Final rule — same meaning as finalised; translated to English
   /// per Vinay's 100%-English order (2026-11-21).
+  /// UI me time mention nahi (Mr. Wrong, 2026-12-08) — sirf "seed
+  /// backup is saved".
   static const List<String> ruleLines = [
     'The wallet is created using only the seed, without Gmail and without any other proof.',
-    'The seed stays on the server PERMANENTLY (not for 3 months — permanently).',
+    'Your seed backup is saved on the server.',
     'Verification ONLY by the real original phone the wallet was created on (same device).',
-    'The real user will get the seed from the owner only within 3 months AFTER wallet logout (3 months from the logout day, not from the wallet creation day); after that, the owner will not give the seed to anyone, even though the seed stays saved on the server.',
+    'The real user can get the seed from the owner.',
     'The agreement has 2 tickmarks — first the agreement tick, and after that a second tickmark will appear with the seed-backup note written in it.',
   ];
 

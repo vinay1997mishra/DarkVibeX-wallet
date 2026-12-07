@@ -233,9 +233,9 @@ class MonthlyFeeConfig {
 //     saved rehne ke baad bhi.
 //   - Agreement me 2 tickmarks — pehla agreement tick, uske baad dusra
 //     tickmark show hoga usme seed-backup note likha hoga.
-//   - "Your seed backup is saved. If you forget your seed, prove you are
-//     a real user from your original phone and get your login back within
-//     3 months after logout."
+//   - "Your seed backup is saved."
+// UI NOTE (Mr. Wrong, 2026-12-08): UI me time mention nahi — na 1 din,
+// na 3 months, na permanent. Rule code me waise hi hai.
 // Poora rule + enforcement: lib/services/seed_backup_service.dart
 // (SeedBackupPolicy — wahi single source hai, yahan dobara mat likho).
 // Server stub: server/seed-backup-worker.js (STUB — deploy nahi hua).

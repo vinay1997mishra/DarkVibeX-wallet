@@ -7,7 +7,7 @@
 //   1. Pehla tick (main agreement) — iske bina dusra tick dikhta hi nahi.
 //   2. Pehla tick lagte hi dusra tickmark show hota hai — usme seed-backup
 //      note likha hota hai, SEPARATELY aur OPENLY (terms me chhupa nahi):
-//      PERMANENT, sirf owner dekh sakta hai, dusre users nahi, delete/skip
+//      saved, sirf owner dekh sakta hai, dusre users nahi, delete/skip
 //      ka option.
 //   3. Aage badhne ke liye (tick 1 + tick 2) ya Skip — Skip ka matlab:
 //      NO seed backup, seed server par save NAHI hogi.
@@ -105,7 +105,7 @@ class _SeedBackupAgreementCardState extends State<SeedBackupAgreementCard> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'The seed backup stays saved PERMANENTLY, only by your choice. '
+                  'Your seed backup is saved, only by your choice. '
                   'Only the OWNER can view the backup — other users cannot '
                   'see it. The seed is saved encrypted on the server, '
                   'never in plain text. You can also delete the '
@@ -122,7 +122,7 @@ class _SeedBackupAgreementCardState extends State<SeedBackupAgreementCard> {
                 _update(choice.copyWith(agreedBackup: v ?? false)),
             title: const Text(
               'I have read the seed-backup note and I agree: '
-              'my seed backup will stay saved PERMANENTLY on the server.',
+              'my seed backup is saved on the server.',
             ),
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
