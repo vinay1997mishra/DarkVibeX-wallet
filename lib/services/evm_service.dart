@@ -28,6 +28,7 @@ import 'package:http/http.dart' as http;
 import 'package:pointycastle/digests/keccak.dart';
 
 import '../config.dart';
+import 'oneinch_service.dart';
 import 'token_list.dart';
 import 'wallet_service.dart';
 
@@ -78,10 +79,15 @@ class EvmService {
   final EvmChainConfig chain;
   final String explorerApiKey;
 
+  /// 1inch client (Balance API backup) — tests inject a mock.
+  final OneInchService _oneInch;
+
   EvmService({
     required this.chain,
     String? explorerApiKey,
-  }) : explorerApiKey = explorerApiKey ?? '';
+    OneInchService? oneInch,
+  })  : explorerApiKey = explorerApiKey ?? '',
+        _oneInch = oneInch ?? OneInchService();
 
   factory EvmService.ethereum() => EvmService(
         chain: EthereumConfig.chain,
@@ -144,6 +150,17 @@ class EvmService {
       divisor *= 10;
     }
     return smallest.toDouble() / divisor;
+  }
+
+  /// 1inch Balance API backup — wallet ke saare token balances ek call
+  /// me (native 0xeeee... key se). Sirf tab call karo jab primary RPC
+  /// balance fail ho — primary kaam kare to ye call mat karo.
+  /// Key set nahi ho ya API fail ho to throw karta hai (caller 0 rakhe).
+  Future<Map<String, BigInt>> getBalancesFallback(String address) async {
+    return _oneInch.getBalances(
+      chainId: chain.chainId,
+      walletAddress: address,
+    );
   }
 
   /// Token ka naam/symbol/decimals (contract se, read-only).

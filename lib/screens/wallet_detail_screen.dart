@@ -22,6 +22,7 @@ import '../models/transaction_model.dart';
 import '../services/coingecko_service.dart';
 import '../services/evm_service.dart';
 import '../services/evm_tx_status_service.dart';
+import '../services/oneinch_service.dart';
 import '../services/multi_wallet_service.dart';
 import '../services/token_list.dart';
 import '../services/trongrid_service.dart';
@@ -186,36 +187,68 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
         : const {'BNB', 'USDT-BEP20'};
     final tokens =
         curatedTokens.where((t) => ids.contains(t.id)).toList();
+    var native = 0.0;
+    var nativeFailed = false;
+    final balances = <String, double>{};
+    final failedTokens = <TokenInfo>[];
     try {
-      final native = await service.getNativeBalance(address);
-      final balances = <String, double>{};
-      for (final token in tokens) {
-        final contract = token.contractAddress;
-        if (contract == null) continue;
-        try {
-          balances[token.id] = await service.getTokenBalance(
-            contract,
-            address,
+      native = await service.getNativeBalance(address);
+    } catch (_) {
+      nativeFailed = true;
+    }
+    for (final token in tokens) {
+      final contract = token.contractAddress;
+      if (contract == null) continue;
+      try {
+        balances[token.id] = await service.getTokenBalance(
+          contract,
+          address,
+          token.decimals,
+        );
+      } catch (_) {
+        balances[token.id] = 0;
+        failedTokens.add(token);
+      }
+    }
+    // Primary (RPC) fail ho to 1inch Balance API backup — ek hi call
+    // se native + saare failed tokens bhar lo. Primary kaam kare to
+    // ye call hoti hi nahi (extra calls nahi).
+    if (nativeFailed || failedTokens.isNotEmpty) {
+      try {
+        final fallback = await service.getBalancesFallback(address);
+        if (nativeFailed) {
+          native = OneInchService.balanceAsDouble(
+            fallback,
+            OneInchService.nativeTokenAddress,
+            18,
+          );
+        }
+        for (final token in failedTokens) {
+          balances[token.id] = OneInchService.balanceAsDouble(
+            fallback,
+            token.contractAddress!,
             token.decimals,
           );
-        } catch (_) {}
+        }
+      } catch (_) {
+        // Backup bhi fail ho to 0 hi rehta hai (pehle jaisa behavior).
       }
-      // History testnet par kabhi kabhi nahi milti (BSC testnet V2 free
-      // tier par nahi hai) — fail ho to khaali list, screen nahi rukti.
-      List<EvmTx> history = [];
-      try {
-        history = await service.getHistory(address);
-      } catch (_) {}
-      if (isEth) {
-        _ethNative = native;
-        _ethTokens = balances;
-        _ethHistory = history.take(5).toList();
-      } else {
-        _bscNative = native;
-        _bscTokens = balances;
-        _bscHistory = history.take(5).toList();
-      }
+    }
+    // History testnet par kabhi kabhi nahi milti (BSC testnet V2 free
+    // tier par nahi hai) — fail ho to khaali list, screen nahi rukti.
+    List<EvmTx> history = [];
+    try {
+      history = await service.getHistory(address);
     } catch (_) {}
+    if (isEth) {
+      _ethNative = native;
+      _ethTokens = balances;
+      _ethHistory = history.take(5).toList();
+    } else {
+      _bscNative = native;
+      _bscTokens = balances;
+      _bscHistory = history.take(5).toList();
+    }
   }
 
   Future<void> _openSend() async {
