@@ -402,13 +402,15 @@ Home → **Buy** button. Provider: **Transak** — India ke liye UPI deta hai
 (MoonPay / Banxa / Mercuryo se comparison me UPI sirf Transak ka tha),
 aur international: card, Apple Pay, Google Pay, bank transfer.
 
-### Rate — Vinay ka set rate: $1 = ₹110
-- **INR: 1 USDT = ₹110 (fixed).** ₹110 me 1 USDT, ₹1100 me 10 USDT,
-  ₹55 me 0.5 USDT. Ye rate screen par saaf likha hota hai
-  ("₹110 = 1 USDT — Vinay ka set rate ($1 = ₹110)").
-- USD/GBP/EUR par CoinGecko se estimate rate chalta hai (1 USDT ≈ $1 peg).
+### Rate — LIVE online rate, koi fixed rate nahi
+- **Har currency (INR included): CoinGecko se LIVE market rate** (1 USDT ≈
+  us din ka market rate, jaise ~₹88.50). Buy me koi fixed rate nahi hai —
+  Vinay ka faisla (2026-11-21): fixed ₹110 rate hataya gaya, Transak ka
+  live online buy rate dikhana hai.
+- USD/GBP/EUR par bhi CoinGecko se live estimate rate chalta hai (1 USDT ≈ $1 peg).
 - **Final rate + fee Transak checkout (widget) me dikhte hain** — app ka
-  rate estimate hai, Transak ka final hoga. Kabhi fake "buy ho gaya" nahi.
+  rate estimate hai, Transak ka live checkout rate final hoga. Kabhi fake
+  "buy ho gaya" nahi.
 
 ### Payment methods — country ke hisaab se
 Country chunte hi currency + methods badal jate hain:
@@ -517,7 +519,7 @@ lib/
     transaction_model.dart         Transfer + TxStatus (Pending/Confirmed/Failed)
   services/
     wallet_service.dart            12 words, Tron address, local signing
-    buy_service.dart               Buy USDT: Transak on-ramp, per-country methods, ₹110 fixed INR rate, estimate quote, widget URL
+    buy_service.dart               Buy USDT: Transak on-ramp, per-country methods, live CoinGecko rate, estimate quote, widget URL
     buy_link.dart                  Shareable buy link: darkvibex-wallet://buy?... build + parse (address kabhi link me nahi)
     seed_backup_service.dart       Seed backup: AES-256 encrypt, logout date, 3-month window, owner recovery check, delete
     recovery_wallet_service.dart   In-app Recovery Wallet (alag keys)
@@ -531,7 +533,7 @@ lib/
     owner_login_screen.dart        Hidden owner login (version 7 taps → PIN/biometric)
     owner_accounts_screen.dart     Saare accounts, owner lock ke baad (address/balance/seed)
     home_screen.dart               Balance + recent + auto-refresh
-    buy_screen.dart                Buy USDT: country/method/network, ₹110 rate, estimate, Transak widget, buy link share
+    buy_screen.dart                Buy USDT: country/method/network, live rate, estimate, Transak widget, buy link share
     history_screen.dart            Poori history, status ke saath
     recovery_wallet_screen.dart    Owner-only: PIN/biometric, balance, wapas bhejo
     create_wallet_screen.dart      Naya wallet (12 words) + 2-tick agreement (seed backup)
@@ -620,9 +622,10 @@ lata hai. Signing yahan `pointycastle` se khud ki gayi hai.
 - [ ] **Swap fee wallet set karo:** `SwapConfig.ownerFeeWalletAddress` me
       apna TRC20 address dalo — tabhi swap fee tumhe milegi.
 - [ ] **Buy test karo (staging):** Transak dashboard se staging API key lo
-      → `BuyConfig.transakApiKey` me dalo → Home → Buy → India, ₹110 likho
-      → "₹110 = 1 USDT" dikhna chahiye → Rate dekho → Transak widget browser
-      me khulna chahiye (test card se test karo, asli paise nahi lagenge).
+      → `BuyConfig.transakApiKey` me dalo → Home → Buy → India, ₹8850 likho
+      → live rate se "1 USDT ≈ ₹88.50" aur ~100 USDT dikhna chahiye → Rate
+      dekho → Transak widget browser me khulna chahiye (test card se test
+      karo, asli paise nahi lagenge).
 - [ ] **Buy link test karo:** Buy screen par "Buy link copy karo" → link
       `darkvibex-wallet://buy?...` copy ho → link tap karne par Buy screen
       pre-filled khulni chahiye (native intent-filter lagne ke baad — upar

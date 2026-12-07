@@ -33,7 +33,6 @@ import '../models/transaction_model.dart';
 import '../services/evm_service.dart';
 import '../services/evm_tx_status_service.dart';
 import '../services/monthly_fee_service.dart';
-import '../services/seed_backup_service.dart';
 import '../services/token_list.dart';
 import '../services/trongrid_service.dart';
 import '../services/tx_status_service.dart';
@@ -68,7 +67,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final _api = TronGridService();
   final _txStatus = TxStatusService();
   final _evmTxStatus = EvmTxStatusService();
-  final _seedBackupService = SeedBackupService();
   final _customTokenService = CustomTokenService();
 
   AppChain _chain = AppChain.tron;
@@ -637,44 +635,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (added == true && mounted) await _refreshForChain();
   }
 
-  Future<void> _confirmDeleteWallet() async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete wallet?'),
-        content: const Text(
-          'This wallet will be deleted from this phone. Your money stays '
-          'on the blockchain — you can restore it with your 12 words. '
-          'Without the 12 words, your money will be lost forever.\n\n'
-          'The real user can get the seed from the owner only within '
-          '3 months AFTER wallet logout (3 months from the logout day, '
-          'not from the wallet creation day); after that the owner will '
-          'not give the seed to anyone, even if the seed is still saved '
-          'on the server.\n\n'
-          'Continue?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (yes == true) {
-      // Logout date record karo — deleteWallet() se PEHLE. Isi din se
-      // seed-backup recovery ki 3-month window shuru hoti hai
-      // (logout day se 3 months, wallet creation day se nahi).
-      await _seedBackupService.recordLogout();
-      await _walletService.deleteWallet();
-      widget.onWalletDeleted();
-    }
-  }
-
   /// Pending first, then on-chain history. If a pending transaction
   /// already appears in history, the history copy wins.
   List<Trc20Transfer> get _mergedRecent {
@@ -740,18 +700,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       );
                     },
             ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'delete') _confirmDeleteWallet();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'delete',
-                child: Text('Delete wallet',
-                    style: TextStyle(color: Colors.red)),
-              ),
-            ],
-          ),
+          // Delete wallet moved to the Me page (Settings).
         ],
       ),
       body: _loading

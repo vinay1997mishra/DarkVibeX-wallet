@@ -455,6 +455,9 @@ class EvmService {
   ) async {
     final query = {
       ...params,
+      // Etherscan API V2: chainid batata hai kaunsi chain hai
+      // (Sepolia 11155111, ETH mainnet 1, BSC testnet 97, BSC mainnet 56).
+      'chainid': chain.chainId.toString(),
       'apikey': explorerApiKey,
     };
     final uri = Uri.parse(chain.explorerApiBase)

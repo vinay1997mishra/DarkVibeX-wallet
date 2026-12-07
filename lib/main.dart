@@ -8,8 +8,8 @@ import 'package:flutter/material.dart';
 
 import 'screens/buy_screen.dart';
 import 'screens/create_wallet_screen.dart';
-import 'screens/home_screen.dart';
 import 'screens/import_wallet_screen.dart';
+import 'screens/main_screen.dart';
 import 'screens/owner_login_screen.dart';
 import 'services/buy_link.dart';
 import 'services/wallet_service.dart';
@@ -139,12 +139,12 @@ class _WalletGateState extends State<WalletGate> {
       );
     }
     if (hasWallet) {
-      // Wallet saved hai to seedha Home — user login sirf seed se
+      // Wallet saved hai to seedha Home + Me tabs — user login sirf seed se
       // hota hai (create/import). Bina seed ke user login nahi hota.
       // Sirf OWNER bina seed ke login kar sakta hai: version text par
       // 7 baar tap se hidden owner login khulta hai, phir PIN/biometric
       // se owner area khulta hai (OwnerLoginScreen dekho).
-      return HomeScreen(onWalletDeleted: _checkWallet);
+      return MainScreen(onWalletDeleted: _checkWallet);
     }
     return WelcomeScreen(onWalletReady: _checkWallet);
   }

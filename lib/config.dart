@@ -27,6 +27,19 @@ class TronConfig {
       ? 'https://nile.trongrid.io'
       : 'https://api.trongrid.io';
 
+  /// Nile testnet fallback endpoint (verified working).
+  /// Some WiFi networks fail the DNS lookup for nile.trongrid.io even
+  /// though the server is up, so requests retry once here before giving
+  /// up. Mainnet has no fallback yet — add one the same way when needed.
+  static const String nileFallbackBaseUrl = 'https://api.nileex.io';
+
+  /// Base URLs to try, in order: primary first, then fallbacks.
+  /// Mainnet currently has only the primary URL.
+  static List<String> get baseUrls {
+    if (isTestnet) return [baseUrl, nileFallbackBaseUrl];
+    return [baseUrl];
+  }
+
   /// USDT token contract on the current network.
   ///
   /// Mainnet address is the official Tether contract (TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t).
@@ -302,9 +315,11 @@ class EthereumConfig {
                 : 'https://ethereum-rpc.publicnode.com',
         explorerBase:
             isTestnet ? 'https://sepolia.etherscan.io' : 'https://etherscan.io',
-        explorerApiBase: isTestnet
-            ? 'https://api-sepolia.etherscan.io/api'
-            : 'https://api.etherscan.io/api',
+        // Etherscan API V2 (2026-12-07: V1 endpoints deprecated — live
+        // verify kiya, V1 "switch to V2" bolta hai). Ek hi endpoint,
+        // chainid se chain banti hai (Sepolia 11155111 / mainnet 1).
+        // Ek free Etherscan key saari chains par chalti hai.
+        explorerApiBase: 'https://api.etherscan.io/v2/api',
         gasSymbol: 'ETH',
         isTestnet: isTestnet,
       );
@@ -315,6 +330,7 @@ class EthereumConfig {
   /// Etherscan free API key — HISTORY ke liye chahiye (tx list).
   /// Bina key ke balance/send chalta hai, history nahi dikhegi.
   /// Free key: https://etherscan.io/apis (sign up → API Keys).
+  /// V2 me ye ek key ETH + BSC dono chains par chalti hai.
   static const String etherscanApiKey = '';
 
   /// USDT ERC20 (Ethereum mainnet) — 0xdAC17F958D2ee523a2206206994597C13D831ec7
@@ -349,9 +365,11 @@ class BscConfig {
         explorerBase: isTestnet
             ? 'https://testnet.bscscan.com'
             : 'https://bscscan.com',
-        explorerApiBase: isTestnet
-            ? 'https://api-testnet.bscscan.com/api'
-            : 'https://api.bscscan.com/api',
+        // Etherscan API V2 (BscScan V1 bhi deprecated hai). chainid se
+        // chain banti hai (BSC testnet 97 / mainnet 56). NOTE: V2 free
+        // tier par BSC TESTNET (97) cover nahi hota — free key se bhi
+        // "upgrade plan" aata hai; BSC mainnet (56) free tier par hai.
+        explorerApiBase: 'https://api.etherscan.io/v2/api',
         gasSymbol: 'BNB',
         isTestnet: isTestnet,
       );
@@ -359,8 +377,10 @@ class BscConfig {
   /// Apna RPC URL yahan dalo (khali = PublicNode free RPC).
   static const String rpcUrlOverride = '';
 
-  /// BscScan free API key — HISTORY ke liye chahiye.
-  /// Free key: https://bscscan.com/apis
+  /// BSC history ke liye key — V2 me Etherscan ki ek hi free key
+  /// saari chains (ETH + BSC) par chalti hai, isliye yahan Etherscan
+  /// wali key hi use hogi. Free key: https://etherscan.io/apis
+  /// (sign up → API Keys). BscScan ki alag key ab nahi chahiye.
   static const String bscscanApiKey = '';
 
   /// USDT BEP20 (BNB mainnet) — Binance-Peg USDT, 18 decimals.

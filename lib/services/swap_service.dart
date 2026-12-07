@@ -32,13 +32,21 @@ import '../config.dart';
 import '../models/swap_model.dart';
 import '../models/transaction_model.dart';
 import 'token_list.dart';
+import 'trongrid_endpoint.dart';
 import 'trongrid_service.dart';
 import 'wallet_service.dart';
 
 class SwapService {
   final TronGridService _api;
 
-  SwapService({TronGridService? api}) : _api = api ?? TronGridService();
+  /// HTTP client for the direct TronGrid quote call — tests inject a
+  /// mock; production uses a real client. (CoinGecko price calls keep
+  /// using the shared client; they are not TronGrid.)
+  final http.Client _client;
+
+  SwapService({TronGridService? api, http.Client? httpClient})
+      : _api = api ?? TronGridService(),
+        _client = httpClient ?? http.Client();
 
   // ---------------------------------------------------------------------------
   // Prices — CoinGecko free API (no key needed, rate-limited)
@@ -373,28 +381,32 @@ class SwapService {
     return smallest.toDouble() / divisor;
   }
 
+  Map<String, String> get _triggerHeaders {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (TronConfig.tronGridApiKey.isNotEmpty) {
+      headers['TRON-PRO-API-KEY'] = TronConfig.tronGridApiKey;
+    }
+    return headers;
+  }
+
   Future<String> _triggerConstant(
     String contract,
     String functionSelector,
     String parameter,
   ) async {
-    final uri = Uri.parse(
-      '${TronConfig.baseUrl}/wallet/triggerconstantcontract',
-    );
-    final headers = <String, String>{'Content-Type': 'application/json'};
-    if (TronConfig.tronGridApiKey.isNotEmpty) {
-      headers['TRON-PRO-API-KEY'] = TronConfig.tronGridApiKey;
-    }
-    final res = await http.post(
-      uri,
-      headers: headers,
-      body: jsonEncode({
-        'owner_address': 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
-        'contract_address': contract,
-        'function_selector': functionSelector,
-        'parameter': parameter,
-        'visible': true,
-      }),
+    final res = await tronGridRequest(
+      TronConfig.baseUrls,
+      (base) => _client.post(
+        Uri.parse('$base/wallet/triggerconstantcontract'),
+        headers: _triggerHeaders,
+        body: jsonEncode({
+          'owner_address': 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+          'contract_address': contract,
+          'function_selector': functionSelector,
+          'parameter': parameter,
+          'visible': true,
+        }),
+      ),
     );
     if (res.statusCode != 200) {
       throw Exception('Could not fetch the quote (HTTP ${res.statusCode}).');

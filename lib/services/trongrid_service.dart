@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/transaction_model.dart';
+import 'trongrid_endpoint.dart';
 import 'wallet_service.dart';
 
 /// Has an address ever been used on-chain before?
@@ -33,8 +34,12 @@ enum AddressUsage { used, brandNew, unknown }
 class TronGridService {
   final WalletService _walletService;
 
-  TronGridService({WalletService? walletService})
-      : _walletService = walletService ?? WalletService();
+  /// HTTP client — tests inject a mock; production uses a real client.
+  final http.Client _client;
+
+  TronGridService({WalletService? walletService, http.Client? httpClient})
+      : _walletService = walletService ?? WalletService(),
+        _client = httpClient ?? http.Client();
 
   Map<String, String> get _headers {
     final headers = <String, String>{'Content-Type': 'application/json'};
@@ -96,11 +101,16 @@ class TronGridService {
     String address, {
     int limit = 20,
   }) async {
-    final uri = Uri.parse(
-      '${TronConfig.baseUrl}/v1/accounts/$address/transactions/trc20'
-      '?limit=$limit&contract_address=${TronConfig.usdtContract}',
+    final res = await tronGridRequest(
+      TronConfig.baseUrls,
+      (base) => _client.get(
+        Uri.parse(
+          '$base/v1/accounts/$address/transactions/trc20'
+          '?limit=$limit&contract_address=${TronConfig.usdtContract}',
+        ),
+        headers: _headers,
+      ),
     );
-    final res = await http.get(uri, headers: _headers);
     if (res.statusCode != 200) {
       throw Exception('Could not fetch the history (HTTP ${res.statusCode}).');
     }
@@ -124,8 +134,13 @@ class TronGridService {
   /// poller simply tries again on the next round.
   Future<TxStatus> getTransactionStatus(String txId) async {
     try {
-      final uri = Uri.parse('${TronConfig.baseUrl}/v1/transactions/$txId');
-      final res = await http.get(uri, headers: _headers);
+      final res = await tronGridRequest(
+        TronConfig.baseUrls,
+        (base) => _client.get(
+          Uri.parse('$base/v1/transactions/$txId'),
+          headers: _headers,
+        ),
+      );
       if (res.statusCode != 200) return TxStatus.pending;
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       final data = json['data'];
@@ -181,8 +196,9 @@ class TronGridService {
   /// failing must never block a send, it only means "we could not verify".
   ///
   /// NOTE (ERC20 later): the same idea works on Ethereum with the
-  /// Etherscan API: api.etherscan.io/api?module=account&action=txlist
-  /// &address=0x...&page=1&offset=1 — an empty result means brand new.
+  /// Etherscan API V2: api.etherscan.io/v2/api?chainid=11155111
+  /// &module=account&action=txlist&address=0x...&page=1&offset=1 —
+  /// an empty result means brand new.
   Future<AddressUsage> checkAddressUsage(String address) async {
     try {
       // 1) Any normal transaction?
@@ -387,11 +403,13 @@ class TronGridService {
     String path,
     Map<String, dynamic> body,
   ) async {
-    final uri = Uri.parse('${TronConfig.baseUrl}$path');
-    final res = await http.post(
-      uri,
-      headers: _headers,
-      body: jsonEncode(body),
+    final res = await tronGridRequest(
+      TronConfig.baseUrls,
+      (base) => _client.post(
+        Uri.parse('$base$path'),
+        headers: _headers,
+        body: jsonEncode(body),
+      ),
     );
     if (res.statusCode != 200) {
       throw Exception('TronGrid error (HTTP ${res.statusCode}): ${res.body}');
@@ -404,8 +422,13 @@ class TronGridService {
   }
 
   Future<Map<String, dynamic>> _get(String path) async {
-    final uri = Uri.parse('${TronConfig.baseUrl}$path');
-    final res = await http.get(uri, headers: _headers);
+    final res = await tronGridRequest(
+      TronConfig.baseUrls,
+      (base) => _client.get(
+        Uri.parse('$base$path'),
+        headers: _headers,
+      ),
+    );
     if (res.statusCode != 200) {
       throw Exception('TronGrid error (HTTP ${res.statusCode}).');
     }
