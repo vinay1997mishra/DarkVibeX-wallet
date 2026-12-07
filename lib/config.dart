@@ -228,6 +228,63 @@ class OneInchConfig {
 }
 
 // ---------------------------------------------------------------------------
+// DIRECT SWAP — 1inch Aggregation Router V6 ko seedha call (bina API).
+// Mr. Wrong ka order (2026-12-08): "Direct contract calls kar do, bina
+// limit ke" — 1inch free plan ki limit sirf 5 hai, isliye API ki jagah
+// router contract ko seedha call karte hain (DirectSwapService dekho).
+//
+// Saare addresses live verify kiye hue hain (2026-12-08, eth_getCode /
+// eth_call se — factory getPair/getPool, quoter quote, token0, fee):
+//   - Router V6: dono chains par same address, code dono par hai.
+//   - V2 factory: Uniswap V2 (ETH) / PancakeSwap V2 (BSC).
+//   - V3 factory: Uniswap V3 (ETH) / PancakeSwap V3 (BSC).
+//   - V3 quoter: Uniswap V1 Quoter (ETH) / PancakeSwap QuoterV2 (BSC).
+//   - V2 numerator: Uniswap 0.3% (997M) / PancakeSwap 0.25% (997.5M).
+//   - V3 fee tiers: Uniswap [3000, 500, 10000, 100] / Pancake
+//     [500, 2500, 10000, 100] (Pancake me 3000 ki jagah 2500 hota hai).
+class DirectSwapConfig {
+  /// 1inch Aggregation Router V6 — har EVM chain par same address.
+  static const String routerV6 =
+      '0x111111125421cA6dc452d289314280a0f8842A65';
+
+  /// Uniswap V2 factory (Ethereum).
+  static const String uniswapV2Factory =
+      '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
+
+  /// PancakeSwap V2 factory (BSC).
+  static const String pancakeV2Factory =
+      '0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73';
+
+  /// Uniswap V3 factory (Ethereum).
+  static const String uniswapV3Factory =
+      '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+
+  /// PancakeSwap V3 factory (BSC).
+  static const String pancakeV3Factory =
+      '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865';
+
+  /// Uniswap V1 Quoter (Ethereum) — quoteExactInputSingle (5 args).
+  static const String uniswapQuoter =
+      '0xb27308f9F90D607463bb33eA1BeBb41C27CE5AB6';
+
+  /// PancakeSwap QuoterV2 (BSC) — quoteExactInputSingle (struct).
+  static const String pancakeQuoterV2 =
+      '0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997';
+
+  /// Uniswap V2 fee numerator (denominator 1e9) — 0.3%.
+  static const int uniswapV2Numerator = 997000000;
+
+  /// PancakeSwap V2 fee numerator (denominator 1e9) — 0.25%.
+  static const int pancakeV2Numerator = 997500000;
+
+  /// Uniswap V3 fee tiers (jo zyada de wahi route chunta hai).
+  static const List<int> uniswapV3Fees = [3000, 500, 10000, 100];
+
+  /// PancakeSwap V3 fee tiers (jo zyada de wahi route chunta hai).
+  static const List<int> pancakeV3Fees = [500, 2500, 10000, 100];
+}
+
+// ---------------------------------------------------------------------------
 // MONTHLY WALLET FEE — $0.01 FLAT per month (Vinay final, 2026-11-20).
 // Pehle 0.001% socha tha, phir Vinay ne flat $0.01 kar diya.
 // ---------------------------------------------------------------------------

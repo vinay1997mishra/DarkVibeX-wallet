@@ -31,6 +31,7 @@ import 'package:pointycastle/digests/keccak.dart';
 import '../config.dart';
 import '../models/swap_model.dart';
 import '../models/transaction_model.dart';
+import 'direct_swap_service.dart';
 import 'evm_service.dart';
 import 'oneinch_service.dart';
 import 'token_list.dart';
@@ -235,8 +236,10 @@ class SwapService {
     return token.contractAddress ?? '';
   }
 
-  /// EVM pair ka quote — 1inch on-chain rate (key set ho to liveEvm),
-  /// nahi to CoinGecko estimate + quote-only (setup reason ke saath).
+  /// EVM pair ka quote — PEHLE direct (bina API, bina key, bina limit),
+  /// phir 1inch API fallback, nahi to CoinGecko estimate + quote-only.
+  /// Direct: router contract ko seedha call (V2 + V3, jo zyada de wahi).
+  /// Native coin (ETH/BNB) ho to direct skip — wo API se hota hai.
   Future<SwapQuote> _getEvmQuote({
     required TokenInfo from,
     required TokenInfo to,
@@ -245,6 +248,45 @@ class SwapService {
   }) async {
     final fee = SwapConfig.swapServiceFeePercent;
     final slippage = SwapConfig.swapSlippagePercent;
+    final netIn = amountIn * (1 - fee);
+    final netInSmallest = _toSmallest(netIn, from.decimals);
+
+    // 1) Direct (bina API, bina key, bina limit) — pehle try karo.
+    if (!from.isNative && !to.isNative) {
+      try {
+        final evm = chainId == OneInchConfig.ethereumChainId
+            ? EvmService.ethereum()
+            : EvmService.bsc();
+        final direct = DirectSwapService(evm, chainId: chainId);
+        final route = await direct.findRoute(
+          src: _oneInchAddressFor(from),
+          dst: _oneInchAddressFor(to),
+          amountIn: netInSmallest,
+        );
+        final out = _fromSmallest(route.dstAmountSmallest, to.decimals);
+        if (out > 0) {
+          final rate = out / netIn;
+          return SwapMath.buildQuote(
+            from: from,
+            to: to,
+            amountIn: amountIn,
+            rate: rate,
+            rateSource: 'Direct (on-chain, no API) — ${route.label}',
+            feePercent: fee,
+            slippagePercent: slippage,
+            mode: SwapMode.liveEvm,
+            chainId: chainId,
+            directDexHex: route.dexHex,
+            directRoute: route.label,
+          );
+        }
+      } catch (_) {
+        // Direct na mile to neeche 1inch API fallback par gir jao.
+      }
+    }
+
+    // 2) 1inch API (fallback) — key set ho to live execute, nahi to
+    // CoinGecko estimate + quote-only (setup reason ke saath).
     if (!OneInchConfig.isConfigured) {
       final prices = await fetchUsdPrices();
       final rate = rateFromUsdPrices(from, to, prices);
@@ -263,8 +305,6 @@ class SwapService {
             'Developer Portal (portal.1inch.dev) se banao.',
       );
     }
-    final netIn = amountIn * (1 - fee);
-    final netInSmallest = _toSmallest(netIn, from.decimals);
     final quote = await _oneInch.getQuote(
       chainId: chainId,
       src: _oneInchAddressFor(from),
@@ -405,12 +445,121 @@ class SwapService {
     );
   }
 
-  /// 1inch swap execute (Ethereum/BSC) — allowance -> approve -> swap.
+  /// EVM swap execute — PEHLE direct (router contract, bina API),
+  /// phir 1inch API fallback. Direct route (quote ke time chuna gaya)
+  /// ho to wahi dex word use hota hai. Broadcast se pehle fail ho to
+  /// API fallback par gir jate hain — swap broadcast hone ke baad
+  /// fallback NAHI (double-swap se bachne ke liye).
   /// Private key sirf phone par sign karne ke liye use hoti hai.
   /// Fee: EVM swap par owner fee wallet (TRC20 address) me fee nahi
   /// bheji ja sakti — fee ka hissa user ke wallet me hi rehta hai
   /// (fee wallet set na hone jaisa hi, kabhi fake collection nahi).
   Future<SwapResult> _executeEvmSwap({
+    required SwapQuote quote,
+    required String? evmAddress,
+  }) async {
+    final chainId = quote.chainId;
+    if (chainId == null) {
+      throw Exception('Swap chain nahi mila.');
+    }
+    if (evmAddress == null || evmAddress.isEmpty) {
+      throw Exception('EVM address nahi mila.');
+    }
+    // Direct route ho to pehle direct se try karo. Sirf broadcast se
+    // pehle wale steps (_prepareDirectSwap) try/catch me hain — swap
+    // broadcast hone ke baad fallback nahi hota.
+    if (quote.directDexHex != null) {
+      ({EvmService evm, OneInchTx swapTx, String privateKey})? prepared;
+      try {
+        prepared =
+            await _prepareDirectSwap(quote: quote, evmAddress: evmAddress);
+      } catch (_) {
+        prepared = null; // Pre-broadcast failure -> API fallback.
+      }
+      if (prepared != null) {
+        final txHash = await prepared.evm.sendRawTransaction(
+          fromAddress: evmAddress,
+          to: prepared.swapTx.to,
+          data: prepared.swapTx.dataBytes,
+          valueWei: prepared.swapTx.valueWei,
+          privateKeyHex: prepared.privateKey,
+          gasLimit: prepared.swapTx.gasLimit,
+        );
+        await _waitForEvmConfirmation(prepared.evm, txHash);
+        return SwapResult(
+          txId: txHash,
+          quote: quote,
+          feeCollected: false,
+          feeDestination: null,
+          feeNote:
+              'EVM swap par fee owner ke TRC20 fee wallet me nahi bheji ja '
+              'sakti — fee ka hissa tumhare wallet me hi rehta hai.',
+        );
+      }
+    }
+    return _executeEvmSwapApi(quote: quote, evmAddress: evmAddress);
+  }
+
+  /// Direct swap ke broadcast-se-pehle wale steps: allowance (eth_call,
+  /// bina API), approve (agar chahiye, local calldata), swap tx banao
+  /// (local unoswap calldata). Koi bhi step fail ho to throw karta hai
+  /// (caller API fallback par gir jata hai — abhi tak swap broadcast
+  /// nahi hua, isliye safe; approve broadcast hua ho to bhi safe hai,
+  /// wo sirf router ko permission hai).
+  /// Returns (evm, swapTx, privateKey) — broadcast caller karta hai.
+  Future<({EvmService evm, OneInchTx swapTx, String privateKey})>
+      _prepareDirectSwap({
+    required SwapQuote quote,
+    required String evmAddress,
+  }) async {
+    final chainId = quote.chainId!;
+    final evm = chainId == OneInchConfig.ethereumChainId
+        ? EvmService.ethereum()
+        : EvmService.bsc();
+    final direct = DirectSwapService(evm, chainId: chainId);
+    final privateKey = await WalletService().getEthereumPrivateKeyHex();
+    final from = quote.from;
+    final netInSmallest = _toSmallest(quote.netAmountIn, from.decimals);
+    final tokenAddress = _oneInchAddressFor(from);
+    // 1) Approve (token ke liye — direct quote sirf token->token ke
+    //    liye banta hai, isliye from hamesha token hai).
+    final allowance = await direct.getAllowance(
+      token: tokenAddress,
+      owner: evmAddress,
+    );
+    if (allowance < netInSmallest) {
+      final approveTx = direct.buildApproveTx(
+        token: tokenAddress,
+        amount: netInSmallest,
+      );
+      final approveHash = await evm.sendRawTransaction(
+        fromAddress: evmAddress,
+        to: approveTx.to,
+        data: approveTx.dataBytes,
+        valueWei: BigInt.zero,
+        privateKeyHex: privateKey,
+        gasLimit: approveTx.gasLimit,
+      );
+      await _waitForEvmConfirmation(evm, approveHash);
+    }
+    // 2) Swap tx banao (local unoswap calldata, quote wala dex word).
+    final minOutSmallest = _toSmallest(quote.minOut, quote.to.decimals);
+    final swapTx = direct.buildSwapTx(
+      token: tokenAddress,
+      amount: netInSmallest,
+      minReturn: minOutSmallest,
+      dexHex: quote.directDexHex!,
+    );
+    return (evm: evm, swapTx: swapTx, privateKey: privateKey);
+  }
+
+  /// 1inch API swap execute (Ethereum/BSC) — allowance -> approve ->
+  /// swap. Direct fail ho to fallback, ya direct route na ho to yehi
+  /// chalta hai. Private key sirf phone par sign karne ke liye use hoti
+  /// hai. Fee: EVM swap par owner fee wallet (TRC20 address) me fee
+  /// nahi bheji ja sakti — fee ka hissa user ke wallet me hi rehta hai
+  /// (fee wallet set na hone jaisa hi, kabhi fake collection nahi).
+  Future<SwapResult> _executeEvmSwapApi({
     required SwapQuote quote,
     required String? evmAddress,
   }) async {
